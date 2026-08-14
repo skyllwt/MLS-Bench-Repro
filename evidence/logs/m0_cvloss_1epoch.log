@@ -1,0 +1,5 @@
+[env] torch 2.9.1+cu130 cudnn.enabled(after sitecustomize)= False
+[cmd] custom_loss.py --arch resnet56 --dataset cifar100 --epochs 1 --batch-size 128
+TRAIN_METRICS: epoch=1 train_loss=4.5710 train_acc=2.23 test_loss=4.2700 test_acc=4.28 lr=0.000000
+TEST_METRICS: test_acc=4.28
+[wall] 162s for 1 epoch

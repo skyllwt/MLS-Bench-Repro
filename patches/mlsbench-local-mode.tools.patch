@@ -1,0 +1,43 @@
+--- $SCRATCH/tools.py.orig	2026-08-13 01:33:58.400437673 +0000
++++ src/mlsbench/agent/tools.py	2026-08-13 01:33:58.410437681 +0000
+@@ -1483,18 +1483,33 @@
+         # Mirror sibling files (e.g. run_workflow.py) so $(dirname "$0")/foo.py
+         # works the same as it would when bash-running task_dir/scripts/foo.sh.
+         import shutil
++
++        def _translate_text(text: str) -> str:
++            out = text
++            for container_path, host_path in sorted(
++                path_map.items(), key=lambda item: len(item[0]), reverse=True
++            ):
++                pattern = re.compile(
++                    rf"(?<![A-Za-z0-9._-]){re.escape(container_path)}(?=$|\s|['\"=:/])"
++                )
++                out = pattern.sub(host_path, out)
++            return out
++
++        # MLS-BENCH-PATCH(ai4science-bench): sibling mirroring used to copy other
++        # test_cmd scripts VERBATIM, clobbering the path-translated copy written by
++        # a concurrently-running command in the same group (race -> `cd /workspace`
++        # survives -> exit 2). Translate shell siblings instead of copying raw.
+         for sibling in script_src.parent.iterdir():
+             if sibling.is_file() and sibling != script_src:
+                 dst = script_dst.parent / sibling.name
+                 if not dst.exists() or dst.stat().st_mtime < sibling.stat().st_mtime:
+-                    shutil.copy2(sibling, dst)
++                    if sibling.suffix == ".sh":
++                        dst.write_text(_translate_text(sibling.read_text()))
++                        os.chmod(dst, sibling.stat().st_mode)
++                    else:
++                        shutil.copy2(sibling, dst)
+ 
+-        translated_script = script_src.read_text()
+-        for container_path, host_path in sorted(path_map.items(), key=lambda item: len(item[0]), reverse=True):
+-            pattern = re.compile(
+-                rf"(?<![A-Za-z0-9._-]){re.escape(container_path)}(?=$|\s|['\"=:/])"
+-            )
+-            translated_script = pattern.sub(host_path, translated_script)
++        translated_script = _translate_text(script_src.read_text())
+         script_dst.write_text(translated_script)
+         os.chmod(script_dst, script_src.stat().st_mode)
+ 

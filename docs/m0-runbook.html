@@ -1,0 +1,397 @@
+<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Runbook（14 个坑 + 评分内部语义） · MLS-Bench-Repro</title><link rel="stylesheet" href="style.css"></head><body><div class="wrap"><nav><h1>MLS-Bench-Repro</h1><div class="sub">单卡 B200 · 无容器运行时 · 复现 + 完整性审计</div><div class="grp">Overview</div><a href="README.html">README / 结论摘要</a><div class="grp">M0 reproduction</div><a href="m0-experiments.html">实验记录（5 个任务）</a><a href="m0-runbook.html" class=on>Runbook（14 个坑 + 评分内部语义）</a><div class="grp">Design</div><a href="open-ended-conversions.html">五个任务的 Open-Ended 改造</a><a href="benchmark-design.html">设计 v0（六机制）</a><a href="adr-0001-edit-space.html">ADR-0001 编辑面</a><div class="grp">Survey</div><a href="survey-convention.html">调研规范</a><a href="survey-mls-bench.html">MLS-Bench</a><a href="survey-researchclawbench.html">ResearchClawBench</a><div class="grp">Repo</div><a href="https://github.com/skyllwt/MLS-Bench-Repro">GitHub 源码 / evidence / patches</a></nav><main><h1 id="m0-runbook-gpu-box-mls-bench-baseline">M0 Runbook — 在 gpu-box 上跑通 MLS-Bench baseline</h1>
+<blockquote>
+<p>2026-08-13 实测。<strong>所有结论均来自实际执行</strong>，不是读 README 推断。
+目标：只跑 baseline（不跑 agent），验证环境 + 拿到可复算的分数。</p>
+</blockquote>
+<h2 id="_1">战果</h2>
+<table>
+<thead>
+<tr>
+<th>任务</th>
+<th>area</th>
+<th>包</th>
+<th>状态</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ml-clustering-algorithm</code></td>
+<td>CAL</td>
+<td>scikit-learn (CPU)</td>
+<td>✅ 3 baseline × 3 setting 全跑通；<strong>kmeans 9/9 逐位复现</strong>；完整打分链路验证</td>
+</tr>
+<tr>
+<td><code>llm-scaling-law-discovery</code></td>
+<td>LM</td>
+<td>scaling-law-lab (CPU)</td>
+<td>✅ <strong>4 baseline 全跑通，锚点算出</strong></td>
+</tr>
+<tr>
+<td><code>optimization-nas</code></td>
+<td>Opt</td>
+<td>naslib (<strong>CPU</strong>，<code>use_cuda:false</code>)</td>
+<td>✅ <strong>3 baseline 全跑通，锚点算出</strong>（秒级）</td>
+</tr>
+<tr>
+<td><code>ml-symbolic-regression</code></td>
+<td>CAL</td>
+<td>gplearn (CPU)</td>
+<td>✅ <strong>3 baseline 全跑通，锚点算出</strong>（~5 min）</td>
+</tr>
+<tr>
+<td><code>cv-classification-loss</code></td>
+<td>DL</td>
+<td>pytorch-vision (<strong>GPU</strong>)</td>
+<td>⚠️ <strong>管线已打通但算力上不划算</strong>：1 epoch 出 <code>TEST_METRICS</code>，但要关掉 cuDNN 才不崩 → 2m26s/epoch → 200 epoch ≈ <strong>8.1 h/setting</strong>（全量 3 baseline × 3 setting ≈ 73 h）。详见下面第 13 条</td>
+</tr>
+</tbody>
+</table>
+<p><strong>M0 = 4/4 跑通</strong>，四个任务覆盖四类不同的"科学动作"：
+无监督算法设计 / 标度律假设拟合 / 搜索与预算分配 / <strong>符号方程发现</strong>。全部 CPU，最长 ~5 分钟。</p>
+<blockquote>
+<p>⚠️ 诚实说明两点：(1) area 上是 <strong>3 个</strong>不是 4 个（CAL×2 + LM + Opt）—— <code>ml-clustering-algorithm</code>
+与 <code>ml-symbolic-regression</code> 同属 CAL，但"科学动作"确实不同（改算法结构 vs 在符号空间搜索方程）。
+补上还在下载的 <code>cv-classification-loss</code>(DL) 才是 4 个 area。
+(2) 第 4 个任务原定 <code>cv-classification-loss</code>，换成 <code>ml-symbolic-regression</code>：前者要 340 MB CIFAR
+且 3 baseline × 3 setting × 200 epoch 是小时级，后者 5 分钟且是<strong>方程发现</strong>（AI4Science 原型），
+轴也更不重复。cv-loss 仍在后台下载，留作 M4。</p>
+<p>注：<code>optimization-nas</code> 的官方锚点是多 seed 均值（CIFAR-10 worst 93.38 / best 93.47），
+我们只跑了 seed 42（93.13 / 93.35 / 92.90），差异 ~0.25pp，属正常 seed 方差。</p>
+</blockquote>
+<h2 id="_2">环境事实（实测）</h2>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>状态</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>容器运行时</td>
+<td>❌ <strong>docker / podman / apptainer / singularity 全无</strong> → 只能走 <code>local</code> 后端</td>
+</tr>
+<tr>
+<td>conda</td>
+<td>❌ 原本没有 → 装 Miniforge3 到 <code>$SCRATCH/miniforge3</code></td>
+</tr>
+<tr>
+<td>GPU</td>
+<td>✅ 单卡 B200 183 GB，driver 580.126.09，CUDA 13.0，<strong>sm_100 / capability (10,0)</strong></td>
+</tr>
+<tr>
+<td>torch</td>
+<td>✅ <code>2.9.1+cu130</code> 实测可用（<code>torchvision 0.24.1+cu130</code>），4096² matmul 通过</td>
+</tr>
+<tr>
+<td>网络</td>
+<td>✅ pypi / github / huggingface / arxiv 通；HF 无 token 会 <strong>429</strong></td>
+</tr>
+</tbody>
+</table>
+<h2 id="_3">八个实测踩到的坑（按严重度）</h2>
+<h3 id="1-torch-251-3566">🔴 1. torch 2.5.1 已经装不上了 —— 影响 35/66 个包</h3>
+<p><code>pip install torch==2.5.1 --index-url .../cu121</code> 失败：</p>
+<div class="codehilite"><pre><span></span><code>ERROR: Could not find a version that satisfies the requirement
+       nvidia-cudnn-cu12==9.1.0.70   (from versions: ..., 9.0.0.312, 9.1.1.17, ...)
+</code></pre></div>
+
+<p><strong>⚠️ 更正（我先前的判断错了一半）</strong>：这个 wheel <strong>并没有从 PyPI 撤下</strong> —— 我核实过
+<code>pypi.org/pypi/nvidia-cudnn-cu12/9.1.0.70/json</code> 返回 <code>yanked=False</code>，文件在。
+真正的原因是它<strong>不在 pytorch 的 cu121/cu124 wheel 索引里</strong>（该索引 9.x 的列表从
+<code>9.0.0.312</code> 直接跳到 <code>9.1.1.17</code>，实测 grep 计数为 0），而命令用的是 <strong><code>--index-url</code>（排他）</strong>，
+所以 pip 根本回落不到 PyPI。</p>
+<p>统计 <code>vendor/pkg_configs/*/</code> 的 <code>base_image</code>：</p>
+<table>
+<thead>
+<tr>
+<th>torch pin</th>
+<th>包数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>2.5.1</strong></td>
+<td><strong>35</strong></td>
+</tr>
+<tr>
+<td>2.4.1</td>
+<td>9</td>
+</tr>
+<tr>
+<td>2.6.0</td>
+<td>6</td>
+</tr>
+<tr>
+<td>其他 / 无 torch</td>
+<td>16</td>
+</tr>
+</tbody>
+</table>
+<p>→ <strong>MLS-Bench 的 local/conda 后端今天对 35/66 个包完全不可用</strong>。Docker/Apptainer 路径不受影响
+（用的是预构建镜像）—— 这解释了他们为什么要在 HF 上放 576 GB 的 <code>.sif</code>。
+<strong>没有容器运行时的机器（比如我们）只能覆盖不到一半的包。</strong></p>
+<p><strong>我们的解法（两档，第一档保数值可比）</strong>：</p>
+<ul>
+<li><strong>Tier 1（默认开启，零数值变化）</strong>：给任何指向 <code>download.pytorch.org</code> 的 pip 命令自动追加
+  <code>--extra-index-url https://pypi.org/simple</code>。实测 <code>torch 2.5.1+cu121 + torchvision 0.20.1</code> 立刻装上，
+  <strong>torch 版本不变 → baseline 数值仍与官方 leaderboard 可比</strong>。35/66 个包因此复活。</li>
+<li><strong>Tier 2（按需 opt-in）</strong>：只有当包<strong>真要在 B200 上跑 CUDA kernel</strong> 时才升版本
+  （torch 2.5.1 的 <code>arch_list</code> 到 sm_90 为止，B200 是 sm_100，实测 matmul 直接
+  <code>PTX JIT compiler library not found</code>）：
+  <code>bash
+  export MLSBENCH_TORCH_VERSION=2.9.1 MLSBENCH_TORCHVISION_VERSION=0.24.1 MLSBENCH_TORCH_CUDA=cu130</code>
+  ⚠️ Tier 2 <strong>会改数值</strong>，用了就必须自己重跑全部 baseline 建自洽锚点。</li>
+</ul>
+<p><strong>另一个反直觉的点</strong>：<code>ensure_conda_env()</code> 调 <code>_conda_base_install_cmds()</code> 是<strong>无条件的，不看
+<code>use_cuda</code></strong> —— 所以像 naslib 这种 <code>use_cuda:false</code> 的纯 CPU 包，只因为 <code>base_image</code> 是 pytorch 镜像，
+照样要过 torch 安装这一步，照样需要 Tier 1。</p>
+<h3 id="2-holdout-repo-15-task-parser-import">🔴 2. <code>holdout/</code> 目录不在 repo 里 —— 15 个 task 的 parser 直接 import 失败</h3>
+<p><code>tasks/ml-clustering-algorithm/parser.py:37</code> <code>import dgp</code>，期望路径 <code>&lt;repo&gt;/holdout/&lt;task&gt;/dgp.py</code>。
+公开 clone <strong>没有 <code>holdout/</code></strong>。15 个 task 的 parser 依赖它（clustering / 4 个 causal / anomaly /
+ensemble / symbolic-regression / missing-data / 4 个 optimization / scaling-law）。</p>
+<p>真值文件其实<strong>在 repo 里</strong>，只是在两个不同的 harbor 路径：</p>
+<div class="codehilite"><pre><span></span><code>harbor/tasks/mls-bench__&lt;task&gt;/tests/eval/_inputgen/holdout/&lt;task&gt;/   # 规范位置，14 个 task
+harbor/tasks/mls-bench__&lt;task&gt;/tests/meta/                            # 另 1 个 + 额外数据文件
+</code></pre></div>
+
+<p>除 <code>dgp.py</code> 外还有别的 held-out 数据，例如
+<code>llm-scaling-law-discovery</code> 的 <code>sld_{vocab,lrbsz,dataconstrained}_test.jsonl</code>、
+<code>optimization-nas</code> 的 <code>nb201_tables.json.gz</code>。<strong>只搬 dgp.py 会在打分那一步才炸</strong>
+（<code>Could not score predictions: No such file</code>，而且<strong>退出码仍是 0</strong>）。</p>
+<blockquote>
+<p>🔎 <strong>顺带一个泄漏面</strong>：held-out 真值虽然不进 agent 容器，但<strong>确实在公开 repo 里</strong>（harbor 子树下）。
+任何能读仓库文件系统的 agent 都能拿到 hidden 设定的答案。我们自己的设计要堵这个。</p>
+</blockquote>
+<h3 id="3-group-test_cmds-local_scripts-race">🟠 3. 同 group 内 test_cmds 并发 → <code>.local_scripts</code> 互相覆盖（race）</h3>
+<p><code>src/mlsbench/agent/tools.py</code> 的 "mirror sibling files" 会把<strong>兄弟测试脚本原封不动</strong>拷进
+<code>.local_scripts/</code>，覆盖掉另一个并发命令<strong>已经做过路径翻译</strong>的同名文件。结果：被覆盖的那个脚本
+里的 <code>cd /workspace</code> 没被翻译 → <code>cd: /workspace: No such file</code> → exit 2。</p>
+<p>实测：<code>ml-clustering-algorithm</code> 的 blobs/moons/digits 同属 group 1，<strong>blobs 每次都输</strong>，
+单独 <code>--label blobs</code> 跑就成功。已打 patch（把 <code>.sh</code> 兄弟文件也做翻译再写入）。</p>
+<h3 id="4-extra_files-local">🟠 4. <code>extra_files</code> 在 local 模式被忽略</h3>
+<p><code>pkg_config.extra_files</code> 在 Docker/Apptainer 里会 COPY 进镜像，local 模式的 <code>path_map</code> 里没有
+对应项 → <code>python /opt/mlsbench-extra/prepare_data.py</code> 报 exit 2。影响 4 个包
+（CleanDiffuser / humanoid-gym / scaling-law-lab / robomimic）。已打 patch（<code>dst → 解析后的 src</code>）。</p>
+<h3 id="5-local-conda-conda">🟡 5. <code>local</code> 后端<strong>并非</strong>硬依赖 conda —— 但它的无 conda 路径在本机不可用</h3>
+<p><strong>⚠️ 更正</strong>：我先前说"硬依赖 conda"不准确。代码里<strong>有</strong>无 conda 的降级路径 ——
+<code>_has_conda_support()</code> 为假时，<code>build</code> 会把依赖 <code>PIP_TARGET</code> 装进
+<code>vendor/local_site_packages/&lt;pkg&gt;</code> 并在运行时注入 <code>PYTHONPATH</code>；<code>wrap_with_conda()</code>
+在没 conda 时也会原样返回不包裹。<code>ensure_conda_env()</code> 的 raise 只在
+"配置了 conda_env/conda_prefix 或 PATH 上探测到 conda" 时才可能触发。</p>
+<p><strong>但这条降级路径在本容器里跑不通</strong>：任务脚本和 <code>local_install_cmds</code> 调的是裸 <code>python</code> / <code>pip</code>，
+而本机只有 <code>/usr/bin/python3</code>，<strong>没有 <code>python</code></strong>；不包裹时 PATH 原样继承 → <code>python: command not found</code>。
+（<code>_prefer_env_python_for_pip()</code> 只在 <code>use_conda=True</code> 时才把 <code>pip</code> 改写成 <code>python -m pip</code>。）</p>
+<p>→ 所以装 Miniforge3 仍是最省事的解法；另一条路是提供一个 <code>python</code> shim。</p>
+<h3 id="6-packaging-pyproject">🟡 6. <code>packaging</code> 没在 pyproject 声明</h3>
+<p><code>pip install -e ".[agent]"</code> 后 <code>mlsbench --help</code> 立刻 <code>ModuleNotFoundError: No module named 'packaging'</code>（<code>cli.py:41</code>）。</p>
+<h3 id="7-config">🟡 7. 默认 config 路径指向不存在的文件</h3>
+<p>所有子命令默认 <code>--config configs/config.yaml</code>，但 repo 里只有 <code>react.yaml</code>/<code>openevolve.yaml</code>/<code>discover.yaml</code>。</p>
+<h3 id="8-label-is_finalfalse">🟡 8. <code>--label</code> 分开跑会把指标拆到不同行且永远 <code>is_final=false</code></h3>
+<p><code>score</code> 只认 <strong><code>is_final=true</code> 且非 <code>baseline:*</code></strong> 的行。按 label 分次跑 → 每行只有部分指标、
+<code>is_final=false</code> → <code>score</code> 报 "No results"。必须<strong>一次跑完一个 baseline 的所有 label</strong>
+（这也是坑 3 必须修的原因）。</p>
+<h3 id="9-leaderboard-wal">🟠 9. leaderboard 的 WAL 会把"已删掉的行"静默复活</h3>
+<p><code>Leaderboard.add()</code> 是 append-WAL → replay-WAL → 全量重写 CSV。所以<strong>只要你 out-of-band 还原或手改了
+<code>leaderboard.csv</code> 而没同时清 WAL</strong>，下一次 <code>add()</code> 就会把 WAL 里的旧行<strong>静默插回来</strong>（包括失败运行留下的
+全空行）。我们的日志里那句反复出现的
+<code>[leaderboard] WAL replay: recovered N rows lost by external file replacement</code> 就是它在生效。</p>
+<p>→ <strong>规程：还原 leaderboard 必须与清 WAL 同一步完成</strong>：</p>
+<div class="codehilite"><pre><span></span><code>rm<span class="w"> </span>-f<span class="w"> </span>/tmp/mlsbench-leaderboard-locks-<span class="k">$(</span>id<span class="w"> </span>-u<span class="k">)</span>/&lt;task&gt;-leaderboard-*.wal<span class="w">   </span><span class="c1"># 该任务无运行在飞时</span>
+</code></pre></div>
+
+<p>（读路径是干净的：<code>all_records()</code> 只用 <code>LOCK_SH</code> 且不 replay，所以 <code>score</code> 本身不会改写 CSV。）</p>
+<h3 id="10-readme">🟡 10. README 给的打分命令是错的</h3>
+<p>README:191 写 <code>mlsbench score task &lt;task&gt;</code> → argparse 直接报
+<code>unrecognized arguments</code>。真实形式是 <code>mlsbench score &lt;task&gt;</code>（<code>task</code> 是 <code>score</code> 的单个位置参数）。</p>
+<h3 id="11-mlsbench-baseline-task-name">🟡 11. <code>mlsbench baseline &lt;task&gt;</code> 不给 <code>--name</code> 会并发扇出</h3>
+<p>不带 <code>--name</code> 时会用 <code>ThreadPoolExecutor(max_workers=len(baselines))</code> <strong>同时</strong>跑所有 baseline，
+而每个 baseline 内部还并发跑它 group 里的所有 label —— 单卡机器上轻易十几个进程互抢
+（且直接命中坑 3 的 race）。<strong>我们的 driver 每次只传一个 <code>--name</code>、串行跑</strong>，就是为这个。</p>
+<h3 id="12-baseline-import">🟡 12. 环境漂移会让某些 baseline 直接 import 失败</h3>
+<p>例：<code>trimap</code> / <code>pacmap</code> 在模块顶层 <code>import pkg_resources</code>，而新解析出的 <code>setuptools 84</code> 已经移除了
+<code>pkg_resources</code> → 这两个 baseline 在 <code>ml-dimensionality-reduction</code> 上直接不可用
+（修复：<code>pip install "setuptools&lt;81"</code>）。我们选的 4 个任务不受影响，但扩任务时要预期这类腐烂。</p>
+<h3 id="13-torch-291cu130-cudnn-b200sm_100-resnet56-conv-sigsegv">🔴 13. torch 2.9.1+cu130 的 cuDNN 在 B200(sm_100) 上做 resnet56 的 conv 会 SIGSEGV</h3>
+<p><code>cv-classification-loss</code> 的 baseline 直接 exit=139。用 <code>PYTHONFAULTHANDLER</code> 拿到 C 级回溯，
+崩点精确在 <strong><code>torch/nn/modules/conv.py:543 _conv_forward</code></strong>，第一个训练 batch 内。</p>
+<p>逐个排除（每条都实跑）：</p>
+<table>
+<thead>
+<tr>
+<th>假设</th>
+<th>结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>数据路径不对</td>
+<td>❌ 是另一个问题（见下），修好后仍崩</td>
+</tr>
+<tr>
+<td>DataLoader worker fork（<code>num_workers=4</code>）</td>
+<td>❌ <code>num_workers=0</code> + <code>pin_memory=False</code> 仍崩</td>
+</tr>
+<tr>
+<td>fork-after-CUDA / OpenMP 线程数</td>
+<td>❌ <code>OMP_NUM_THREADS=1</code> 和 <code>16</code> 都能单独跑通 dataloader</td>
+</tr>
+<tr>
+<td><code>/dev/shm</code> 只有 63 MB</td>
+<td>❌ 不是（<code>remount</code> 虽被拒，但 <code>num_workers=4</code> 单独测能过）</td>
+</tr>
+<tr>
+<td><code>cudnn.benchmark=False</code></td>
+<td>❌ 仍崩</td>
+</tr>
+<tr>
+<td><code>cudnn.allow_tf32=False</code></td>
+<td>❌ 仍崩</td>
+</tr>
+<tr>
+<td><code>cudnn.deterministic=True</code></td>
+<td>❌ 仍崩</td>
+</tr>
+<tr>
+<td><strong><code>cudnn.enabled=False</code></strong></td>
+<td>✅ <strong>resnet56 fwd+bwd 通过</strong></td>
+</tr>
+</tbody>
+</table>
+<p>→ 只有<strong>完全关闭 cuDNN</strong> 能跑。落地方式是在环境层加 <code>sitecustomize.py</code>
+（<code>patches/b200-cudnn-disable.sitecustomize.py</code>）—— 刻意<strong>不改任务代码</strong>，可编辑区必须保持 pristine。</p>
+<p><strong>代价很大</strong>：conv 退回原生 kernel，实测 <strong>2m26s / epoch</strong>（resnet56/CIFAR-100/bs128）。
+任务脚本注释写的是"~20 min on single GPU"（指 200 epoch 全程）→ <strong>我们慢了约 24 倍</strong>。
+200 epoch ≈ 8.1 h/setting，全量 ≈ 73 h。<strong>所以这个任务在本机技术上通了、经济上不划算</strong>，
+真要跑要么等 torch 修好 sm_100 的 cuDNN，要么去有容器运行时的机器上用官方预构建镜像。</p>
+<h3 id="14-sh-python-build-run-data">🟠 14. 路径翻译只作用于 <code>.sh</code>，不作用于 python 里的默认值；且 build 与 run 对 <code>/data</code> 的解析不一致</h3>
+<p>两个连锁问题，都只在 local 模式出现：</p>
+<ol>
+<li><code>custom_loss.py</code> 的 <code>--data-root</code> 默认值 <code>/data/cifar</code> 写在 <strong>python 源码里</strong>，
+   而路径翻译只重写 <code>.sh</code> 脚本 → 容器路径原样漏到宿主。容器模式下 <code>/data</code> 是真 bind mount 所以无碍。</li>
+<li>更麻烦的是 <code>data_deps</code> 声明 <code>host_path={data_root}/pytorch-vision ↔ container_path=/data</code>，
+   所以<strong>运行时</strong> <code>/data/cifar</code> 被解析成 <code>{data_root}/pytorch-vision/cifar</code>；
+   但 <strong>build 时</strong>的下载实际落在 <code>{data_root}/cifar</code>。两侧不一致 → <code>Dataset not found or corrupted</code>。
+   → 解法：把 <code>{data_root}/pytorch-vision/{cifar,fmnist}</code> 软链到 <code>{data_root}/{cifar,fmnist}</code>。</li>
+</ol>
+<h2 id="_4">评分内部机制（实测反解，我们改造的基础）</h2>
+<p>用一条合成的 <code>selfcheck:kmeans-replica</code> 行（复制 kmeans 的复现值、<code>is_final=true</code>）跑通完整打分：</p>
+<div class="codehilite"><pre><span></span><code><span class="w">  </span><span class="n">Setting</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="n">Score</span><span class="w">          </span><span class="n">Term</span><span class="w"> </span><span class="nl">Details</span><span class="p">:</span>
+<span class="w">  </span><span class="c1">--------+------            [blobs] ari_blobs:        raw=0.9354 -&gt; 0.500 (bounded_power, gamma=2.07)</span>
+<span class="w">  </span><span class="n">blobs</span><span class="w">   </span><span class="o">|</span><span class="w"> </span><span class="mf">0.333</span><span class="w">            </span><span class="o">[</span><span class="n">blobs</span><span class="o">]</span><span class="w"> </span><span class="nl">silhouette_blobs</span><span class="p">:</span><span class="w"> </span><span class="n">raw</span><span class="o">=</span><span class="mf">0.6672</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="mf">0.000</span><span class="w"> </span><span class="p">(</span><span class="n">bounded_power</span><span class="p">,</span><span class="w"> </span><span class="n">gamma</span><span class="o">=</span><span class="mf">0.34</span><span class="p">)</span>
+<span class="w">  </span><span class="n">moons</span><span class="w">   </span><span class="o">|</span><span class="w"> </span><span class="mf">0.167</span><span class="w">            </span><span class="o">[</span><span class="n">moons</span><span class="o">]</span><span class="w"> </span><span class="nl">ari_moons</span><span class="p">:</span><span class="w">        </span><span class="n">raw</span><span class="o">=</span><span class="mf">0.4811</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="mf">0.000</span><span class="w"> </span><span class="p">(</span><span class="n">gamma</span><span class="o">=</span><span class="mf">1.00</span><span class="p">)</span>
+<span class="w">  </span><span class="n">digits</span><span class="w">  </span><span class="o">|</span><span class="w"> </span><span class="mf">0.500</span><span class="w">            </span><span class="o">[</span><span class="n">digits</span><span class="o">]</span><span class="w"> </span><span class="nl">ari_digits</span><span class="p">:</span><span class="w">      </span><span class="n">raw</span><span class="o">=</span><span class="mf">0.5344</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="mf">0.500</span><span class="w"> </span><span class="p">(</span><span class="n">gamma</span><span class="o">=</span><span class="mf">1.11</span><span class="p">)</span>
+<span class="w">  </span><span class="c1">--------+------</span>
+<span class="w">  </span><span class="n">Task</span><span class="w"> </span><span class="n">Score</span><span class="w"> </span><span class="p">(</span><span class="n">gmean</span><span class="p">)</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="mf">0.303</span>
+</code></pre></div>
+
+<p>推出的确切语义：</p>
+<ol>
+<li><strong><code>0.500</code> = best baseline 锚点（即 0–100 制的 50），<code>0.000</code> = worst baseline</strong> —— survey 的推断得到直接证实。</li>
+<li><strong>term → setting：算术平均</strong>。blobs (0.5+0.5+0.0)/3 = 0.333 ✓；moons (0+0+0.5)/3 = 0.167 ✓。</li>
+<li><strong>setting → task：几何平均</strong>（<code>Task Score (gmean)</code>）。(0.333·0.167·0.5)^⅓ = 0.303 ✓。
+   → ⚠️ <strong>任何一个 setting 得 0，整个 task 分就是 0</strong>。这是对"不迁移"的极强惩罚，
+   也是一个脆弱点：单点失败即归零，方差极大。论文里改成算术平均的是 <strong>area 层</strong>聚合，
+   <strong>task 内的 setting 聚合仍是几何平均</strong> —— 两个层级别混。</li>
+<li><code>bounded_power</code> 每项<strong>反解一个 gamma</strong>，使 ref（best baseline）恰好映射到 0.5。
+   当 ref 撞上指标理论上界时退化：<code>solve_gamma: r(ref)=1.0000 is degenerate ... Falling back to gamma=1</code>
+   （<code>ari_moons</code> 的 best baseline 就是 1.0）。</li>
+<li><code>mlsbench score &lt;task&gt; --anchors</code> 可以<strong>完全离线</strong>查 worst/best 锚点，不跑任何训练。</li>
+</ol>
+<h2 id="_5">复现证据（数值）</h2>
+<blockquote>
+<p>📄 <strong>逐任务的完整实验记录见 <code>m0-experiments.md</code></strong> —— 那里有 5 个任务各自的命令、规模、
+全部实测数值 vs 官方、墙钟、日志位置。<strong>复现度按任务分层，不要一概而论</strong>：
+clustering 全部逐位一致、scaling-law 只有 <code>kernel_ridge</code> 逐位一致、
+<strong>nas 与 symbolic-regression 完全不可比</strong>（随机/演化类 + 官方是多 seed 均值）。</p>
+</blockquote>
+<p><code>ml-clustering-algorithm</code> / kmeans / seed 42，我们的运行 vs 官方 <code>leaderboard.csv</code>：</p>
+<table>
+<thead>
+<tr>
+<th>指标</th>
+<th>我们</th>
+<th>官方</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ari_blobs</td>
+<td>0.9353907809331388</td>
+<td>0.935391</td>
+<td>✅ 且为 best 锚点</td>
+</tr>
+<tr>
+<td>silhouette_blobs</td>
+<td>0.66717689405253</td>
+<td>0.667177</td>
+<td>✅ 且为 worst 锚点</td>
+</tr>
+<tr>
+<td>ari_moons</td>
+<td>0.4811166491867085</td>
+<td>0.481117</td>
+<td>✅ worst 锚点</td>
+</tr>
+<tr>
+<td>ari_digits</td>
+<td>0.5344065110201505</td>
+<td>0.534407</td>
+<td>✅ best 锚点</td>
+</tr>
+</tbody>
+</table>
+<p><code>llm-scaling-law-discovery</code> / xgboost：<code>r2_sld_vocab=0.981847</code>（官方 best 锚点 0.9814）。
+→ <strong>hidden 设定 <code>sld-lrbsz</code> 上所有 4 个 baseline 的 R² 都是负的</strong>（best = −0.0498，worst = −413.7）。
+连 <code>human_exact</code>（照抄论文闭式解）都不迁移。这个事实对我们的 open-ended 设计很重要。</p>
+<p>原始 leaderboard 全部 140 份已备份到 <code>$SCRATCH/leaderboard-pristine/</code>，
+运行后已还原；我们的运行结果存在 <code>docs/m0-evidence/</code>。</p>
+<h2 id="_6">安装步骤（可重跑）</h2>
+<div class="codehilite"><pre><span></span><code><span class="nb">export</span><span class="w"> </span><span class="nv">UV_CACHE_DIR</span><span class="o">=</span><span class="nv">$SCRATCH</span>/uv-cache
+uv<span class="w"> </span>venv<span class="w"> </span>--python<span class="w"> </span><span class="m">3</span>.10<span class="w"> </span><span class="nv">$SCRATCH</span>/venv-m0
+<span class="nb">source</span><span class="w"> </span><span class="nv">$SCRATCH</span>/venv-m0/bin/activate
+uv<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>--index-url<span class="w"> </span>https://download.pytorch.org/whl/cu130<span class="w"> </span><span class="nv">torch</span><span class="o">==</span><span class="m">2</span>.9.1<span class="w"> </span>torchvision
+uv<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>numpy<span class="w"> </span>scipy<span class="w"> </span>scikit-learn<span class="w"> </span>pandas<span class="w"> </span>pyyaml<span class="w"> </span>packaging<span class="w">      </span><span class="c1"># packaging 必须手动补</span>
+
+<span class="nb">cd</span><span class="w"> </span><span class="nv">$SCRATCH</span>/survey/mls-bench/code/MLS-Bench
+uv<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </span><span class="s2">&quot;.[agent]&quot;</span>
+
+curl<span class="w"> </span>-fsSL<span class="w"> </span>-o<span class="w"> </span>/tmp/miniforge.sh<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-x86_64.sh
+bash<span class="w"> </span>/tmp/miniforge.sh<span class="w"> </span>-b<span class="w"> </span>-p<span class="w"> </span><span class="nv">$SCRATCH</span>/miniforge3
+<span class="nb">export</span><span class="w"> </span><span class="nv">PATH</span><span class="o">=</span><span class="nv">$SCRATCH</span>/miniforge3/bin:<span class="nv">$PATH</span>
+
+sed<span class="w"> </span><span class="s1">&#39;s/^container_runtime: docker/container_runtime: local/&#39;</span><span class="w"> </span>configs/react.yaml<span class="w"> </span>&gt;<span class="w"> </span>configs/local.yaml
+
+<span class="c1"># 三个 patch（见下）+ holdout staging，然后：</span>
+<span class="nb">export</span><span class="w"> </span><span class="nv">MLSBENCH_TORCH_VERSION</span><span class="o">=</span><span class="m">2</span>.9.1<span class="w"> </span><span class="nv">MLSBENCH_TORCHVISION_VERSION</span><span class="o">=</span><span class="m">0</span>.24.1<span class="w"> </span><span class="nv">MLSBENCH_TORCH_CUDA</span><span class="o">=</span>cu130
+mlsbench<span class="w"> </span>build<span class="w"> </span>&lt;pkg&gt;<span class="w"> </span>--config<span class="w"> </span>configs/local.yaml
+<span class="nv">$SCRATCH</span>/run_baselines.sh<span class="w"> </span>&lt;task&gt;<span class="w"> </span><span class="m">42</span><span class="w">     </span><span class="c1"># 我们的串行 driver</span>
+mlsbench<span class="w"> </span>score<span class="w"> </span>&lt;task&gt;<span class="w"> </span>--anchors
+</code></pre></div>
+
+<p><strong>所有长命令进 tmux。</strong> 三个 patch 都带 <code>MLS-BENCH-PATCH(ai4science-bench)</code> 注释标记，
+原始文件备份在 <code>$SCRATCH/{cli,tools}.py.orig</code>。</p>
+<h2 id="issue4">上游可回报的 issue（4 条，都有可复现步骤）</h2>
+<ol>
+<li>torch 2.5.1 不可安装（cudnn 9.1.0.70 被撤）→ local 后端 35/66 包全废</li>
+<li><code>holdout/</code> 不在 repo → 15 个 task 的 parser <code>import dgp</code> 失败；且缺 held-out 数据时<strong>退出码仍为 0</strong></li>
+<li>同 group test_cmds 并发导致 <code>.local_scripts</code> 覆盖（race，稳定复现）</li>
+<li><code>extra_files</code> 在 local 模式失效；<code>packaging</code> 未声明；默认 <code>configs/config.yaml</code> 不存在</li>
+</ol>
+<h2 id="_7">状态</h2>
+<ul>
+<li>[x] torch cu130 on B200 验证</li>
+<li>[x] mlsbench 安装 + CLI 可用（补 packaging）</li>
+<li>[x] conda 后端解锁（Miniforge3）</li>
+<li>[x] 三个 local-mode patch（race / extra_files / torch override）</li>
+<li>[x] holdout 通用 staging（15 task）</li>
+<li>[x] 评分链路端到端验证 + 内部语义反解</li>
+<li>[x] <code>ml-clustering-algorithm</code> 全 baseline 复现</li>
+<li>[x] <code>llm-scaling-law-discovery</code> 全 baseline + 锚点</li>
+<li>[x] <code>optimization-nas</code> 全 baseline + 锚点（random_search 93.13 / rea 93.35 / bananas 92.90 on CIFAR-10）</li>
+<li>[x] <code>ml-symbolic-regression</code> 全 baseline + 锚点（lexicase_gp 在 nguyen10 上拿到 r2=1.0）</li>
+<li>[x] <strong>M0 = 4/4</strong>；四个任务的 leaderboard 已还原到 pristine 并同步清了 WAL</li>
+<li>[x] <code>cv-classification-loss</code> 管线打通（1 epoch 出 TEST_METRICS），但需关 cuDNN 且 ~8.1h/setting → 留作 M4，不在本机跑全量</li>
+</ul></main></div></body></html>

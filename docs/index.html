@@ -1,0 +1,145 @@
+<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>README / 结论摘要 · MLS-Bench-Repro</title><link rel="stylesheet" href="style.css"></head><body><div class="wrap"><nav><h1>MLS-Bench-Repro</h1><div class="sub">单卡 B200 · 无容器运行时 · 复现 + 完整性审计</div><div class="grp">Overview</div><a href="README.html" class=on>README / 结论摘要</a><div class="grp">M0 reproduction</div><a href="m0-experiments.html">实验记录（5 个任务）</a><a href="m0-runbook.html">Runbook（14 个坑 + 评分内部语义）</a><div class="grp">Design</div><a href="open-ended-conversions.html">五个任务的 Open-Ended 改造</a><a href="benchmark-design.html">设计 v0（六机制）</a><a href="adr-0001-edit-space.html">ADR-0001 编辑面</a><div class="grp">Survey</div><a href="survey-convention.html">调研规范</a><a href="survey-mls-bench.html">MLS-Bench</a><a href="survey-researchclawbench.html">ResearchClawBench</a><div class="grp">Repo</div><a href="https://github.com/skyllwt/MLS-Bench-Repro">GitHub 源码 / evidence / patches</a></nav><main><h1 id="mls-bench-repro">MLS-Bench-Repro</h1>
+<p>An independent attempt to <strong>reproduce MLS-Bench baselines on a single Blackwell (B200) GPU with no
+container runtime</strong>, plus a code-level audit of its evaluation integrity and a design sketch for a
+more open-ended successor.</p>
+<p>📖 <strong>Rendered reports: https://skyllwt.github.io/MLS-Bench-Repro/</strong></p>
+<p>Upstream: <a href="https://github.com/Imbernoulli/MLS-Bench">MLS-Bench</a> (<a href="https://arxiv.org/abs/2605.08678">arXiv:2605.08678</a>) ·
+<a href="https://github.com/InternScience/ResearchClawBench">ResearchClawBench</a> (<a href="https://arxiv.org/pdf/2606.07591">arXiv:2606.07591</a>)</p>
+<blockquote>
+<p>Everything here was produced by actually running the code — every claim carries a command, a
+number, or a <code>file:line</code>. Infrastructure identifiers (host names, cluster paths, internal URLs)
+have been genericised to <code>&lt;POD&gt;</code> / <code>$PERSIST</code> / <code>$SCRATCH</code>.</p>
+</blockquote>
+<hr />
+<h2 id="headline-findings">Headline findings</h2>
+<h3 id="1-the-local-no-container-backend-cannot-build-35-of-66-packages-today">1. The local (no-container) backend cannot build 35 of 66 packages today</h3>
+<p><code>_conda_base_install_cmds</code> emits
+<code>pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cu121</code>.
+That resolve fails: torch 2.5.1's transitive <code>nvidia-cudnn-cu12==9.1.0.70</code> <strong>is still live on PyPI
+(<code>yanked=False</code>, verified) but is absent from the cu121/cu124 wheel indexes</strong> (their 9.x listing
+jumps <code>9.0.0.312 → 9.1.1.17</code>), and <code>--index-url</code> is <em>exclusive</em>, so pip cannot fall back to PyPI.
+35 of 66 <code>pkg_configs</code> pin torch 2.5.1. Docker/Apptainer users never notice — they get prebuilt
+images, which is presumably why the HF dataset ships 576 GB of <code>.sif</code>.</p>
+<p><strong>Parity-preserving fix</strong>: append <code>--extra-index-url https://pypi.org/simple</code>. torch stays at
+2.5.1, so numbers remain comparable. See <code>patches/mlsbench-local-mode.cli.patch</code>.</p>
+<h3 id="2-reproducibility-of-the-shipped-baselines-is-stratified-and-the-050-anchors-inherit-that">2. Reproducibility of the shipped baselines is stratified — and the 0/50 anchors inherit that</h3>
+<p>MLS-Bench normalises scores against <em>worst baseline → 0, best baseline → 50</em> computed live from
+<code>leaderboard.csv</code>. So <strong>if a baseline does not reproduce, neither does the anchor.</strong></p>
+<table>
+<thead>
+<tr>
+<th>Task</th>
+<th>metrics bit-identical to shipped</th>
+<th>wall clock</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ml-clustering-algorithm</code></td>
+<td><strong>9/9</strong> ✅</td>
+<td>20 s</td>
+</tr>
+<tr>
+<td><code>llm-scaling-law-discovery</code></td>
+<td><code>kernel_ridge</code> <strong>12/12</strong> ✅; <code>human_exact</code> 9/12; <code>xgboost</code> <strong>0/12</strong> (Δ~1e-2)</td>
+<td>66 s</td>
+</tr>
+<tr>
+<td><code>optimization-nas</code></td>
+<td>0/9 (Δ ≤ 0.9 pp — random search, shipped anchors are multi-seed means)</td>
+<td>24 s</td>
+</tr>
+<tr>
+<td><code>ml-symbolic-regression</code></td>
+<td>0/9, <strong>order-of-magnitude</strong> (<code>standard_gp</code> on nguyen7: shipped 0.33 → ours <strong>1.00</strong>)</td>
+<td>298 s</td>
+</tr>
+<tr>
+<td><code>cv-classification-loss</code></td>
+<td>not run in full (see #4)</td>
+<td>162 s/epoch</td>
+</tr>
+</tbody>
+</table>
+<p>Deterministic algorithms reproduce exactly; stochastic/evolutionary ones do not. Full per-task
+records: <a href="m0-experiments.html"><code>reports/m0-experiments.md</code></a>.</p>
+<h3 id="3-four-tasks-have-shortcuts-that-bypass-the-science-three-hand-over-the-answer">3. Four tasks have shortcuts that bypass the science — three hand over the answer</h3>
+<table>
+<thead>
+<tr>
+<th>Task</th>
+<th>Shortcut</th>
+<th>Cost</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>llm-scaling-law-discovery</code></td>
+<td><strong>Download the ground truth.</strong> The editable block runs at module scope with no network isolation on any of the three runtimes, <code>datasets</code> is installed, and the held-out <code>dgp.py</code> docstring names the HF dataset id <em>and</em> revision</td>
+<td>~10 lines → score <strong>1.0000</strong></td>
+</tr>
+<tr>
+<td><code>ml-clustering-algorithm</code></td>
+<td><strong>Copy the unregistered baseline sitting in the task directory</strong> (<code>edits/spectral.edit.py</code>, 34 lines, not listed in <code>config.json</code>'s <code>baselines</code>)</td>
+<td>task score 0.3545 → <strong>0.5561</strong>, beating every official baseline</td>
+</tr>
+<tr>
+<td><code>optimization-nas</code></td>
+<td><strong>Unlimited oracle queries</strong> — <code>queries=&lt;n&gt;</code> is parsed and then consumed by nothing in the repo</td>
+<td>exhaust all 15,625 architectures</td>
+</tr>
+<tr>
+<td><code>cv-classification-loss</code></td>
+<td><strong>Branch per setting</strong> — <code>os.environ['ENV']</code> is the test_cmd label <em>including the hidden one</em>, and <code>sys.argv</code> carries <code>--arch/--dataset</code></td>
+<td>~3 lines; the hidden setting stops existing</td>
+</tr>
+</tbody>
+</table>
+<p>Plus two methodology issues: <code>cv-classification-loss</code> scores <em>best test accuracy over 200 epochs on
+the full test split</em> (test-set model selection baked into the metric), and
+<code>ai4sci-inverse-diffusion-algo</code> scores <code>chi2</code> in the wrong direction (should be <code>|chi2 − 1|</code>).</p>
+<p><strong>Counter-example worth copying</strong>: <code>ml-symbolic-regression</code> seals its boundary properly — closed-form
+targets in a host-only module, only samples inside the container, and a <strong>salted hash</strong> for the
+benchmark token so the famous name (<code>Nguyen-7</code>) cannot be recovered. The defence exists; it just
+isn't applied uniformly.</p>
+<h3 id="4-cudnn-in-torch-291cu130-segfaults-on-b200-sm_100">4. cuDNN in torch 2.9.1+cu130 segfaults on B200 (sm_100)</h3>
+<p><code>conv.py:543 _conv_forward</code> → SIGSEGV. Ruled out, each by experiment: <code>num_workers=0</code> +
+<code>pin_memory=False</code>, <code>OMP_NUM_THREADS</code>, 63 MB <code>/dev/shm</code>, <code>cudnn.benchmark=False</code>,
+<code>allow_tf32=False</code>, <code>deterministic=True</code>. Only <code>cudnn.enabled=False</code> works — at <strong>24× slowdown</strong>
+(162 s/epoch), which makes the 200-epoch tasks impractical on one card.</p>
+<h3 id="5-six-more-sharp-edges">5. Six more sharp edges</h3>
+<p><code>holdout/</code> (the held-out ground truth) is <strong>absent from the repo</strong> and 15 tasks' parsers
+<code>import dgp</code> from it — it is recoverable from two different <code>harbor/</code> paths, which also means the
+hidden-setting answers <em>are</em> in the public tree · concurrent <code>test_cmds</code> in one group clobber each
+other's path-translated scripts (nondeterministic <code>cd /workspace</code> failure) · <code>extra_files</code> is
+ignored in local mode · <code>packaging</code> is undeclared · the default <code>configs/config.yaml</code> does not exist
+· the leaderboard WAL silently resurrects rows you deleted out of band. Details and fixes:
+<a href="m0-runbook.html"><code>reports/m0-runbook.md</code></a>.</p>
+<hr />
+<h2 id="layout">Layout</h2>
+<div class="codehilite"><pre><span></span><code><span class="n">reports</span><span class="o">/</span><span class="w">     </span><span class="err">调研</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">M0</span><span class="w"> </span><span class="err">实验记录</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="err">设计（</span><span class="n">markdown</span><span class="w"> </span><span class="err">原件）</span>
+<span class="n">docs</span><span class="o">/</span><span class="w">        </span><span class="err">同上渲染成的静态站点（</span><span class="n">GitHub</span><span class="w"> </span><span class="n">Pages</span><span class="w"> </span><span class="err">源）</span>
+<span class="n">evidence</span><span class="o">/</span><span class="w">    </span><span class="mi">4</span><span class="w"> </span><span class="err">份跑出来的</span><span class="w"> </span><span class="n">leaderboard</span><span class="o">.</span><span class="n">csv</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">11</span><span class="w"> </span><span class="err">份运行日志</span>
+<span class="n">patches</span><span class="o">/</span><span class="w">     </span><span class="mi">3</span><span class="w"> </span><span class="err">个</span><span class="w"> </span><span class="n">patch</span><span class="err">：</span><span class="n">local</span><span class="o">-</span><span class="n">mode</span><span class="w"> </span><span class="err">修复（</span><span class="n">cli</span><span class="o">/</span><span class="n">tools</span><span class="err">）</span><span class="o">+</span><span class="w"> </span><span class="n">B200</span><span class="w"> </span><span class="n">cuDNN</span><span class="w"> </span><span class="n">workaround</span>
+<span class="n">scripts</span><span class="o">/</span><span class="w">     </span><span class="n">baseline</span><span class="w"> </span><span class="n">driver</span><span class="w"> </span><span class="err">与各任务</span><span class="w"> </span><span class="n">pipeline</span>
+</code></pre></div>
+
+<p>Reading order: <code>reports/m0-experiments.md</code> (what ran, what came out) →
+<code>reports/m0-runbook.md</code> (how to reproduce, every pitfall) →
+<code>reports/open-ended-conversions.md</code> (per-task audit + redesign) →
+<code>reports/benchmark-design.md</code> + <code>reports/adr-0001-edit-space.md</code> (the design argument).</p>
+<h2 id="environment">Environment</h2>
+<p>Single NVIDIA B200 183 GB (sm_100), driver 580.126.09, CUDA 13.0 · no docker/podman/apptainer →
+<code>container_runtime: local</code> + Miniforge3 · torch 2.9.1+cu130 (or 2.5.1+cu121 with the index fix) ·
+<strong>seed 42 only</strong> — multi-seed anchors are still to do.</p>
+<h2 id="status-not-done">Status / not done</h2>
+<ul>
+<li>Multi-seed re-runs (<code>[42,123,456]</code>) to build self-consistent anchors</li>
+<li><code>cv-classification-loss</code> at full 200 epochs (blocked on the cuDNN issue above)</li>
+<li>Running the <strong>agent</strong> — this work covers baselines only</li>
+</ul>
+<h2 id="a-note-on-the-audit">A note on the audit</h2>
+<p>The shortcut findings in §3 concern a public benchmark's evaluation integrity. They are published
+here as a reproduction report; the constructive half (how to close each hole) is in
+<code>reports/open-ended-conversions.md</code>. Upstream has not been contacted yet.</p>
+<p>No license file yet — treat as all-rights-reserved until one is added.</p></main></div></body></html>

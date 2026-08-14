@@ -1,0 +1,107 @@
+[wal] before: 148 files
+######## BUILD gplearn ########
+[INFO] Local package already prepared: gplearn
+[INFO] Local package prepared: $SCRATCH/survey/mls-bench/code/MLS-Bench/vendor/external_packages/gplearn
+BUILD_gplearn_STATUS=0
+######## BASELINES ml-symbolic-regression ########
+[driver] task=ml-symbolic-regression seed=42 baselines=(standard_gp parsimony_gp lexicase_gp)
+=============== [ml-symbolic-regression] baseline=standard_gp ===============
+TRAIN_METRICS generation=49 best_fitness=0.126926 avg_fitness=76135.507948 best_size=52 train_r2=0.871792
+Fit summary:
+  TEST_METRICS train_r2=0.871792 size=52 expression="(sin(((((x0 add (-1.59 sub 1.16)) sub (x1 add 4.22)) add cos(((x1 sub (-3.06 add 4.22)) add x1))) div (sin((((-1.59 sub 1.16) add (-3.06 add 4.22)) sub cos(cos(-1.72)))) sub ((-1.59 sub 1.16) add (-3.06 add 4.22))))) div exp(sin(sin(sin(((x1 sub (-3.06 add -1.59)) add x1))))))"
+  train R² = 0.871792
+  Expression: (sin(((((x0 add (-1.59 sub 1.16)) sub (x1 add 4.22)) add cos(((x1 sub (-3.06 add 4.22)) add x1))) div (sin((((-1.59 sub 1.16) add (-3.06 add 4.22)) sub cos(cos(-1.72)))) sub ((-1.59 sub 1.16) add (-3.06 add 4.22))))) div exp(sin(sin(sin(((x1 sub (-3.06 add -1.59)) add x1))))))
+Test results (nguyen10):
+  R² = 0.883631
+
+### koza3 (scripts/koza3.sh)
+Training metrics (last generations):
+TRAIN_METRICS generation=45 best_fitness=0.000495 avg_fitness=0.260686 best_size=47 train_r2=0.985899
+TRAIN_METRICS generation=46 best_fitness=0.000495 avg_fitness=0.394267 best_size=47 train_r2=0.985899
+TRAIN_METRICS generation=47 best_fitness=0.000494 avg_fitness=0.242060 best_size=41 train_r2=0.985918
+TRAIN_METRICS generation=48 best_fitness=0.000494 avg_fitness=0.204591 best_size=41 train_r2=0.985918
+TRAIN_METRICS generation=49 best_fitness=0.000494 avg_fitness=0.178910 best_size=41 train_r2=0.985918
+Fit summary:
+  TEST_METRICS train_r2=0.985918 size=41 expression="(sin(((cos((((x0 sub x0) sub cos(x0)) sub sin(cos(-3.13)))) mul log(cos((1.54 mul x0)))) sub exp((cos(-3.13) mul (cos(x0) div -2.98))))) mul (sin((x0 mul (log(-4.7) div sin((x0 sub exp(x0)))))) add x0))"
+  train R² = 0.985918
+  Expression: (sin(((cos((((x0 sub x0) sub cos(x0)) sub sin(cos(-3.13)))) mul log(cos((1.54 mul x0)))) sub exp((cos(-3.13) mul (cos(x0) div -2.98))))) mul (sin((x0 mul (log(-4.7) div sin((x0 sub exp(x0)))))) add x0))
+Test results (koza3):
+  R² = 0.985457
+
+[Leaderboard] Results saved: {'test_r2_nguyen7': 0.9976814508805123, 'elapsed_nguyen7': 6.0, 'test_r2_nguyen10': 0.883631400243379, 'elapsed_nguyen10': 7.5, 'test_r2_koza3': 0.9854571497789638, 'elapsed_koza3': 6.7}
+[INFO] All baselines complete.
+[leaderboard] WAL replay: recovered 1 rows lost by external file replacement
+=============== [ml-symbolic-regression] baseline=parsimony_gp ===============
+TRAIN_METRICS generation=49 best_fitness=0.342610 avg_fitness=0.711394 best_size=22 train_r2=0.653930
+Fit summary:
+  TEST_METRICS train_r2=0.653930 size=22 expression="sin((x1 sub (((x0 add -2.93) sub cos(cos(((x1 add -2.93) sub 1.16)))) add cos(cos((cos(cos(x0)) add x0))))))"
+  train R² = 0.653930
+  Expression: sin((x1 sub (((x0 add -2.93) sub cos(cos(((x1 add -2.93) sub 1.16)))) add cos(cos((cos(cos(x0)) add x0))))))
+Test results (nguyen10):
+  R² = 0.660146
+
+### koza3 (scripts/koza3.sh)
+Training metrics (last generations):
+TRAIN_METRICS generation=45 best_fitness=0.000065 avg_fitness=309347.413385 best_size=29 train_r2=0.998152
+TRAIN_METRICS generation=46 best_fitness=0.000065 avg_fitness=52709.689714 best_size=29 train_r2=0.998152
+TRAIN_METRICS generation=47 best_fitness=0.000065 avg_fitness=561577.319065 best_size=29 train_r2=0.998152
+TRAIN_METRICS generation=48 best_fitness=0.000065 avg_fitness=944375.420970 best_size=29 train_r2=0.998152
+TRAIN_METRICS generation=49 best_fitness=0.000065 avg_fitness=1171932.122308 best_size=29 train_r2=0.998152
+Fit summary:
+  TEST_METRICS train_r2=0.998152 size=29 expression="(log(3.55) mul (log(3.55) mul (((x0 mul x0) sub exp((log((x0 div x0)) div (sin(x0) sub (4.4 sub x0))))) mul (sin((x0 mul -1.62)) add x0))))"
+  train R² = 0.998152
+  Expression: (log(3.55) mul (log(3.55) mul (((x0 mul x0) sub exp((log((x0 div x0)) div (sin(x0) sub (4.4 sub x0))))) mul (sin((x0 mul -1.62)) add x0))))
+Test results (koza3):
+  R² = 0.998152
+
+[Leaderboard] Results saved: {'test_r2_nguyen7': 0.9984155807939429, 'elapsed_nguyen7': 3.7, 'test_r2_nguyen10': 0.6601461188099216, 'elapsed_nguyen10': 5.0, 'test_r2_koza3': 0.9981522625172048, 'elapsed_koza3': 4.7}
+[INFO] All baselines complete.
+[leaderboard] WAL replay: recovered 1 rows lost by external file replacement
+=============== [ml-symbolic-regression] baseline=lexicase_gp ===============
+TRAIN_METRICS generation=49 best_fitness=0.000000 avg_fitness=7.772103 best_size=8 train_r2=1.000000
+Fit summary:
+  TEST_METRICS train_r2=1.000000 size=8 expression="((cos(x1) add cos(x1)) mul sin(x0))"
+  train R² = 1.000000
+  Expression: ((cos(x1) add cos(x1)) mul sin(x0))
+Test results (nguyen10):
+  R² = 1.000000
+
+### koza3 (scripts/koza3.sh)
+Training metrics (last generations):
+TRAIN_METRICS generation=45 best_fitness=0.000001 avg_fitness=27.687720 best_size=33 train_r2=0.999975
+TRAIN_METRICS generation=46 best_fitness=0.000001 avg_fitness=9424.639390 best_size=33 train_r2=0.999975
+TRAIN_METRICS generation=47 best_fitness=0.000001 avg_fitness=9433.475827 best_size=33 train_r2=0.999975
+TRAIN_METRICS generation=48 best_fitness=0.000001 avg_fitness=1.357224 best_size=33 train_r2=0.999975
+TRAIN_METRICS generation=49 best_fitness=0.000001 avg_fitness=1382.644026 best_size=33 train_r2=0.999975
+Fit summary:
+  TEST_METRICS train_r2=0.999975 size=33 expression="(x0 div (exp((((x0 mul x0) mul exp((x0 mul x0))) mul exp(((sin(x0) mul (x0 mul x0)) mul x0)))) add ((sin(x0) mul x0) mul exp(((x0 mul x0) mul 1.85)))))"
+  train R² = 0.999975
+  Expression: (x0 div (exp((((x0 mul x0) mul exp((x0 mul x0))) mul exp(((sin(x0) mul (x0 mul x0)) mul x0)))) add ((sin(x0) mul x0) mul exp(((x0 mul x0) mul 1.85)))))
+Test results (koza3):
+  R² = 0.999978
+
+[Leaderboard] Results saved: {'test_r2_nguyen7': 0.9856280815766374, 'elapsed_nguyen7': 30.5, 'test_r2_nguyen10': 1.0, 'elapsed_nguyen10': 201.1, 'test_r2_koza3': 0.9999775155683099, 'elapsed_koza3': 32.7}
+[INFO] All baselines complete.
+[leaderboard] WAL replay: recovered 1 rows lost by external file replacement
+[driver] anchors:
+Task: ml-symbolic-regression
+Baselines: baseline:lexicase_gp, baseline:parsimony_gp, baseline:standard_gp
+
+  Metric            Direction         Worst          Best
+  ----------------  ---------  ------------  ------------
+  test_r2_nguyen7      higher        0.3297        0.9855
+  test_r2_nguyen10     higher        0.5875        0.8091
+  test_r2_koza3        higher        0.9224        0.9956
+DRIVER_DONE_ml-symbolic-regression
+[wal] after: 149 files
+total 48
+drwxr-xr-x. 2 root root 20480 Aug 13 02:35 .
+drwxrwxrwt. 9 root root  4096 Aug 13 02:39 ..
+-rw-r--r--. 1 root root     0 Aug 13 01:22 agent-tool-reasoning-leaderboard-84e172ab41d653a2.lock
+-rw-r--r--. 1 root root     0 Aug 13 01:22 ai4bio-mutation-effect-prediction-leaderboard-2cb820e0ba07cee3.lock
+-rw-r--r--. 1 root root     0 Aug 13 01:22 ai4bio-protein-inverse-folding-leaderboard-ecf126f330602187.lock
+-rw-r--r--. 1 root root     0 Aug 13 01:22 ai4bio-protein-structure-repr-leaderboard-5fc116a9d463f4f6.lock
+-rw-r--r--. 1 root root     0 Aug 13 01:21 ai4sci-climate-emulation-leaderboard-bfbd9c085ec6f250.lock
+-rw-r--r--. 1 root root     0 Aug 13 01:22 ai4sci-inverse-diffusion-algo-leaderboard-b1227b82e06edbc6.lock
+-rw-r--r--. 1 root root     0 Aug 13 01:22 ai4sci-mol-property-prediction-leaderboard-e0f548debed637f7.lock
+SYMREG_PIPELINE_DONE

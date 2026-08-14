@@ -1,0 +1,106 @@
++ export PATH=$SCRATCH/miniforge3/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/root/.claude/skills/ui-ux-pro-max-skill/bin
++ PATH=$SCRATCH/miniforge3/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/root/.claude/skills/ui-ux-pro-max-skill/bin
++ source $SCRATCH/venv-m0/bin/activate
+++ '[' -z '' ']'
+++ '[' -n x ']'
+++ SCRIPT_PATH=$SCRATCH/venv-m0/bin/activate
+++ '[' $SCRATCH/venv-m0/bin/activate = /tmp/m0_build_sklearn.sh ']'
+++ deactivate nondestructive
+++ unset -f pydoc
+++ '[' -z '' ']'
+++ '[' -z '' ']'
+++ hash -r
+++ '[' -z '' ']'
+++ unset VIRTUAL_ENV
+++ unset VIRTUAL_ENV_PROMPT
+++ '[' '!' nondestructive = nondestructive ']'
+++ VIRTUAL_ENV=$SCRATCH/venv-m0
+++ '[' linux-gnu = cygwin ']'
+++ '[' linux-gnu = msys ']'
+++ export VIRTUAL_ENV
+++ '[' -z '' ']'
+++ unset SCRIPT_PATH
+++ _OLD_VIRTUAL_PATH=$SCRATCH/miniforge3/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/root/.claude/skills/ui-ux-pro-max-skill/bin
+++ PATH=$SCRATCH/venv-m0/bin:$SCRATCH/miniforge3/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/root/.claude/skills/ui-ux-pro-max-skill/bin
+++ export PATH
+++ '[' x '!=' x ']'
++++ basename $SCRATCH/venv-m0
+++ VIRTUAL_ENV_PROMPT=venv-m0
+++ export VIRTUAL_ENV_PROMPT
+++ '[' -z '' ']'
+++ '[' -z '' ']'
+++ _OLD_VIRTUAL_PS1=
+++ PS1='(venv-m0) '
+++ export PS1
+++ alias pydoc
+++ true
+++ hash -r
++ export PATH=$SCRATCH/miniforge3/bin:$SCRATCH/venv-m0/bin:$SCRATCH/miniforge3/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/root/.claude/skills/ui-ux-pro-max-skill/bin
++ PATH=$SCRATCH/miniforge3/bin:$SCRATCH/venv-m0/bin:$SCRATCH/miniforge3/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/root/.claude/skills/ui-ux-pro-max-skill/bin
++ cd $SCRATCH/survey/mls-bench/code/MLS-Bench
++ mlsbench build scikit-learn --config configs/local.yaml
++ tail -60
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.0/1.0 MB 194.9 MB/s  0:00:00
+Downloading slicer-0.0.8-py3-none-any.whl (15 kB)
+Downloading pyod-3.6.4-py3-none-any.whl (414 kB)
+Downloading python_dateutil-2.9.0.post0-py2.py3-none-any.whl (229 kB)
+Downloading six-1.17.0-py2.py3-none-any.whl (11 kB)
+Downloading statsmodels-0.14.6-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (10.4 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 10.4/10.4 MB 314.3 MB/s  0:00:00
+Downloading patsy-1.0.2-py2.py3-none-any.whl (233 kB)
+Downloading threadpoolctl-3.6.0-py3-none-any.whl (18 kB)
+Downloading tqdm-4.70.0-py3-none-any.whl (80 kB)
+Downloading cloudpickle-3.1.2-py3-none-any.whl (22 kB)
+Downloading lightgbm-4.7.0-py3-none-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (3.5 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 3.5/3.5 MB 226.2 MB/s  0:00:00
+Downloading narwhals-2.24.0-py3-none-any.whl (461 kB)
+Downloading matplotlib-3.11.1-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (10.0 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 10.0/10.0 MB 306.3 MB/s  0:00:00
+Downloading contourpy-1.3.3-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (355 kB)
+Downloading cycler-0.12.1-py3-none-any.whl (8.3 kB)
+Downloading fonttools-4.63.0-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (5.1 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 5.1/5.1 MB 274.9 MB/s  0:00:00
+Downloading kiwisolver-1.5.0-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (1.4 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.4/1.4 MB 185.0 MB/s  0:00:00
+Downloading pillow-12.3.0-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (6.9 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 6.9/6.9 MB 293.4 MB/s  0:00:00
+Downloading pyparsing-3.3.2-py3-none-any.whl (122 kB)
+Downloading sparse-0.19.1-py2.py3-none-any.whl (154 kB)
+Downloading typing_extensions-4.16.0-py3-none-any.whl (45 kB)
+Building wheels for collected packages: annoy
+  Building wheel for annoy (pyproject.toml): started
+  Building wheel for annoy (pyproject.toml): finished with status 'done'
+  Created wheel for annoy: filename=annoy-1.17.3-cp311-cp311-linux_x86_64.whl size=80385 sha256=8da78286f2d17ee7f30eb25e0949d5ec0c7ba7886a790beb1f42edb83216f737
+  Stored in directory: /root/.cache/pip/wheels/33/e5/58/0a3e34b92bedf09b4c57e37a63ff395ade6f6c1099ba59877c
+Successfully built annoy
+Installing collected packages: annoy, typing-extensions, tqdm, threadpoolctl, slicer, six, pyparsing, pillow, numpy, narwhals, llvmlite, kiwisolver, joblib, fonttools, cycler, cloudpickle, scipy, python-dateutil, patsy, numba, contourpy, sparse, scikit-learn, pandas, matplotlib, lightgbm, trimap, statsmodels, shap, pyod, pynndescent, pacmap, aif360, umap-learn, econml
+
+Successfully installed aif360-0.6.1 annoy-1.17.3 cloudpickle-3.1.2 contourpy-1.3.3 cycler-0.12.1 econml-0.16.0 fonttools-4.63.0 joblib-1.5.3 kiwisolver-1.5.0 lightgbm-4.7.0 llvmlite-0.49.0 matplotlib-3.11.1 narwhals-2.24.0 numba-0.67.0 numpy-2.4.6 pacmap-0.7.3 pandas-3.0.5 patsy-1.0.2 pillow-12.3.0 pynndescent-0.6.0 pyod-3.6.4 pyparsing-3.3.2 python-dateutil-2.9.0.post0 scikit-learn-1.5.2 scipy-1.17.1 shap-0.48.0 six-1.17.0 slicer-0.0.8 sparse-0.19.1 statsmodels-0.14.6 threadpoolctl-3.6.0 tqdm-4.70.0 trimap-1.1.4 typing-extensions-4.16.0 umap-learn-0.5.7
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+[WARNING] Data dependency 'sklearn_datasets' not found at vendor/data/sklearn — skipping bind. If the package's container has data baked in, this is fine; otherwise run `mlsbench data ` to prepare.
+[INFO] Running: $SCRATCH/miniforge3/bin/conda run --no-capture-output --name mlsbench-scikit-learn bash -c mkdir -p $SCRATCH/survey/mls-bench/code/MLS-Bench/vendor/data/adbench && python -c "import urllib.request, os; base='https://raw.githubusercontent.com/Minqi824/ADBench/main/adbench/datasets/Classical'; [urllib.request.urlretrieve(f'{base}/{f}', f'$SCRATCH/survey/mls-bench/code/MLS-Bench/vendor/data/adbench/{f}') for f in ['6_cardio.npz','38_thyroid.npz','30_satellite.npz','32_shuttle.npz']]"
+[WARNING] Data dependency 'sklearn_datasets' not found at vendor/data/sklearn — skipping bind. If the package's container has data baked in, this is fine; otherwise run `mlsbench data ` to prepare.
+[INFO] Running: $SCRATCH/miniforge3/bin/conda run --no-capture-output --name mlsbench-scikit-learn bash -c cd /tmp && python -c "from sklearn.datasets import load_breast_cancer, load_diabetes, fetch_california_housing; load_breast_cancer(); load_diabetes(); fetch_california_housing(data_home='$SCRATCH/survey/mls-bench/code/MLS-Bench/vendor/data/sklearn')"
+[INFO] Running: $SCRATCH/miniforge3/bin/conda run --no-capture-output --name mlsbench-scikit-learn bash -c cd /tmp && python -c "from sklearn.datasets import fetch_20newsgroups; fetch_20newsgroups(subset='all', data_home='$SCRATCH/survey/mls-bench/code/MLS-Bench/vendor/data/sklearn')"
+[INFO] Running: $SCRATCH/miniforge3/bin/conda run --no-capture-output --name mlsbench-scikit-learn bash -c cd /tmp && python -c "from sklearn.datasets import fetch_openml; fetch_openml('mnist_784', version=1, data_home='$SCRATCH/survey/mls-bench/code/MLS-Bench/vendor/data/sklearn', parser='auto')"
+[INFO] Running: $SCRATCH/miniforge3/bin/conda run --no-capture-output --name mlsbench-scikit-learn bash -c cd /tmp && python -c "from sklearn.datasets import fetch_openml; fetch_openml('madelon', version=1, data_home='$SCRATCH/survey/mls-bench/code/MLS-Bench/vendor/data/sklearn', parser='auto')"
+[INFO] Running: $SCRATCH/miniforge3/bin/conda run --no-capture-output --name mlsbench-scikit-learn bash -c cd /tmp && python -c "from sklearn.datasets import fetch_openml; fetch_openml('Fashion-MNIST', version=1, data_home='$SCRATCH/survey/mls-bench/code/MLS-Bench/vendor/data/sklearn', parser='auto')"
+[INFO] Running: $SCRATCH/miniforge3/bin/conda run --no-capture-output --name mlsbench-scikit-learn bash -c cd /tmp && python -c "import sklearn; print(f'scikit-learn {sklearn.__version__} installed successfully')"
+scikit-learn 1.5.2 installed successfully
+[INFO] Local package prepared: $SCRATCH/survey/mls-bench/code/MLS-Bench/vendor/external_packages/scikit-learn
+[INFO] Preparing data dependencies for 'scikit-learn'...
+[INFO] All data deps handled by vendor/data_scripts/scikit-learn/prepare_data.py for 'scikit-learn' already exist; skipping
+
+==================================================
+  Package: scikit-learn (1 data dep(s))
+==================================================
+
+  [READY] sklearn_datasets
+    Description: Sklearn/OpenML datasets plus AIF360 fairness datasets (adult, compas, law_school)
+    Host path:      vendor/data/sklearn
+    Container path: /data/sklearn
+    Prepare script: vendor/data_scripts/scikit-learn/prepare_data.py
++ echo EXIT=0
+EXIT=0
++ echo M0_BUILD_SKLEARN_DONE
+M0_BUILD_SKLEARN_DONE

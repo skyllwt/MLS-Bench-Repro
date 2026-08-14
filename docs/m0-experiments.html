@@ -1,0 +1,318 @@
+<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>实验记录（5 个任务） · MLS-Bench-Repro</title><link rel="stylesheet" href="style.css"></head><body><div class="wrap"><nav><h1>MLS-Bench-Repro</h1><div class="sub">单卡 B200 · 无容器运行时 · 复现 + 完整性审计</div><div class="grp">Overview</div><a href="README.html">README / 结论摘要</a><div class="grp">M0 reproduction</div><a href="m0-experiments.html" class=on>实验记录（5 个任务）</a><a href="m0-runbook.html">Runbook（14 个坑 + 评分内部语义）</a><div class="grp">Design</div><a href="open-ended-conversions.html">五个任务的 Open-Ended 改造</a><a href="benchmark-design.html">设计 v0（六机制）</a><a href="adr-0001-edit-space.html">ADR-0001 编辑面</a><div class="grp">Survey</div><a href="survey-convention.html">调研规范</a><a href="survey-mls-bench.html">MLS-Bench</a><a href="survey-researchclawbench.html">ResearchClawBench</a><div class="grp">Repo</div><a href="https://github.com/skyllwt/MLS-Bench-Repro">GitHub 源码 / evidence / patches</a></nav><main><h1 id="m0">M0 实验记录 — 五个任务逐个</h1>
+<blockquote>
+<p>2026-08-13/14 在 <code>gpu-box</code> 实跑。本文件是<strong>实验记录</strong>（每个任务跑了什么、得到什么数、与官方差多少）；
+环境搭建与踩坑见 <code>m0-runbook.md</code>，改造设计见 <code>open-ended-conversions.md</code>。
+原始产物：<code>m0-evidence/*.leaderboard.csv</code>（我们跑出的行 + 官方行同文件）、<code>m0-evidence/logs/*.log</code>。</p>
+</blockquote>
+<h2 id="0">0. 共用环境</h2>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>机器</td>
+<td>pod <code>&lt;POD&gt;</code>，容器 <code>gpu-box</code>，<strong>无任何容器运行时</strong></td>
+</tr>
+<tr>
+<td>后端</td>
+<td><code>container_runtime: local</code> + Miniforge3（每个 package 一个 <code>mlsbench-&lt;pkg&gt;</code> conda env）</td>
+</tr>
+<tr>
+<td>GPU</td>
+<td>1× B200 183 GB，driver 580.126.09，CUDA 13.0，sm_100</td>
+</tr>
+<tr>
+<td>mlsbench</td>
+<td><code>pip install -e ".[agent]"</code> + 手动补 <code>packaging</code> + 我们的 3 个 patch</td>
+</tr>
+<tr>
+<td>配置</td>
+<td><code>configs/local.yaml</code>（<code>data_root: $SCRATCH2/data</code>），<strong>每条命令都要显式 <code>--config</code></strong></td>
+</tr>
+<tr>
+<td>driver</td>
+<td><code>scripts/run_baselines.sh &lt;task&gt; &lt;seed&gt;</code> —— 每次只跑一个 <code>--name</code>、串行（绕开并发 race）</td>
+</tr>
+<tr>
+<td>seed</td>
+<td><strong>只跑了 seed 42</strong>（官方多数锚点是多 seed 均值 —— 这是下面差异的主因之一）</td>
+</tr>
+</tbody>
+</table>
+<h2 id="1-ml-clustering-algorithmcal">1. <code>ml-clustering-algorithm</code>（CAL）</h2>
+<div class="codehilite"><pre><span></span><code>scripts/run_baselines.sh<span class="w"> </span>ml-clustering-algorithm<span class="w"> </span><span class="m">42</span>
+<span class="c1"># 等价于：mlsbench baseline ml-clustering-algorithm --name {kmeans,dbscan,hdbscan} --seed 42 --config configs/local.yaml</span>
+</code></pre></div>
+
+<ul>
+<li><strong>规模</strong>：3 baseline（kmeans / dbscan / hdbscan）× 3 setting（blobs / moons / <strong>digits=hidden</strong>）= 9 指标
+  （每 setting 三个：ARI / NMI / silhouette）</li>
+<li><strong>墙钟</strong>：<strong>6.6 s / baseline</strong>（3 个 setting 合计），全任务 ~20 s。CPU only。</li>
+<li><strong>复现度</strong>：<strong>kmeans 9/9 逐位一致</strong> ✅</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>指标</th>
+<th>我们</th>
+<th>官方</th>
+<th>位置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ari_blobs</td>
+<td>0.9353907809331388</td>
+<td>0.935391</td>
+<td>= <strong>best 锚点</strong></td>
+</tr>
+<tr>
+<td>nmi_blobs</td>
+<td>0.9361059737003373</td>
+<td>0.936106</td>
+<td>= best 锚点</td>
+</tr>
+<tr>
+<td>silhouette_blobs</td>
+<td>0.66717689405253</td>
+<td>0.667177</td>
+<td>= <strong>worst 锚点</strong></td>
+</tr>
+<tr>
+<td>ari_moons</td>
+<td>0.4811166491867085</td>
+<td>0.481117</td>
+<td>= worst 锚点</td>
+</tr>
+<tr>
+<td>ari_digits</td>
+<td>0.5344065110201505</td>
+<td>0.534407</td>
+<td>= best 锚点</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>同时验证了完整打分链路</strong>：追加一条 <code>selfcheck:kmeans-replica</code>（<code>is_final=true</code>、非 <code>baseline:</code> 前缀）后
+  <code>mlsbench score</code> 输出 <code>Task Score (gmean) 0.303</code>（blobs 0.333 / moons 0.167 / digits 0.500）——
+  由此反解出评分语义（见 runbook）。</li>
+<li><strong>日志</strong>：<code>logs/m0_base_clust.log</code>（含 race 崩溃现场）、<code>logs/m0_clust_p.log</code>（patch 后成功）</li>
+</ul>
+<h2 id="2-llm-scaling-law-discoverylm">2. <code>llm-scaling-law-discovery</code>（LM）</h2>
+<div class="codehilite"><pre><span></span><code>scripts/run_baselines.sh<span class="w"> </span>llm-scaling-law-discovery<span class="w"> </span><span class="m">42</span>
+</code></pre></div>
+
+<ul>
+<li><strong>规模</strong>：4 baseline（human_exact / sldagent_style / kernel_ridge / xgboost）× 3 setting
+  （sld-vocab / <strong>sld-lrbsz=hidden</strong> / sld-dataconstrained）× 4 指标（r2/mae/rmse/nmae）= 12 指标</li>
+<li><strong>墙钟</strong>：7.3 – 25.9 s / baseline，全任务 <strong>66 s</strong>。CPU only。</li>
+<li><strong>复现度</strong>：分化明显</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>baseline</th>
+<th>12 指标里逐位一致</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>kernel_ridge</code></td>
+<td><strong>12/12</strong> ✅</td>
+<td>确定性闭式解</td>
+</tr>
+<tr>
+<td><code>human_exact</code></td>
+<td>9/12（另 3 个 &lt;1e-3）</td>
+<td>论文闭式解 + <code>scipy.least_squares</code> 拟合，优化器版本漂移</td>
+</tr>
+<tr>
+<td><code>sldagent_style</code></td>
+<td>8/12（另 4 个 &lt;1e-3）</td>
+<td>同上</td>
+</tr>
+<tr>
+<td><code>xgboost</code></td>
+<td><strong>0/12</strong></td>
+<td>差到 1e-2 量级，例：<code>r2_sld_lrbsz</code> 我们 −1.4949 vs 官方 −1.4046</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>实质发现</strong>：<strong>hidden setting <code>sld-lrbsz</code> 上全部 4 个 baseline 的 R² 都是负的</strong>
+  （锚点 worst −413.70 / best −0.0498）。连照抄论文闭式解的 <code>human_exact</code> 都不外推。
+  → 这个 setting 是现成的科学难题，不用我们造。</li>
+<li><strong>日志</strong>：<code>logs/m0_slaw2.log</code></li>
+</ul>
+<h2 id="3-optimization-nasopt">3. <code>optimization-nas</code>（Opt）</h2>
+<div class="codehilite"><pre><span></span><code>scripts/run_baselines.sh<span class="w"> </span>optimization-nas<span class="w"> </span><span class="m">42</span>
+</code></pre></div>
+
+<ul>
+<li><strong>规模</strong>：3 baseline（random_search / rea / bananas）× 3 setting（CIFAR-10 / CIFAR-100 / ImageNet16-120）</li>
+<li><strong>墙钟</strong>：4.1 / 4.2 / 15.9 s，全任务 <strong>24 s</strong>。<strong>不用 GPU</strong>（<code>compute: 0.01</code>、<code>use_cuda: false</code>，纯 numpy 查 NB201 表）</li>
+<li><strong>复现度</strong>：<strong>0/9 逐位一致</strong>，但差异方向随机、量级 ≤0.9pp</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>baseline</th>
+<th>CIFAR-10</th>
+<th>CIFAR-100</th>
+<th>ImageNet16-120</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>random_search</td>
+<td>93.13 / 官方 93.38</td>
+<td>70.10 / 70.65</td>
+<td>44.70 / 44.57</td>
+</tr>
+<tr>
+<td>rea</td>
+<td>93.35 / 93.38</td>
+<td>71.26 / 70.43</td>
+<td>44.83 / 45.25</td>
+</tr>
+<tr>
+<td>bananas</td>
+<td>92.90 / 93.47</td>
+<td>71.08 / 70.43</td>
+<td>45.90 / 45.23</td>
+</tr>
+</tbody>
+</table>
+<p>→ 原因明确：这三个 baseline 都是<strong>随机搜索</strong>，且官方锚点是<strong>多 seed 均值</strong>，我们只跑 seed 42。
+- <strong>日志</strong>：<code>logs/m0_nas.log</code></p>
+<h2 id="4-ml-symbolic-regressioncal">4. <code>ml-symbolic-regression</code>（CAL）</h2>
+<div class="codehilite"><pre><span></span><code>scripts/run_baselines.sh<span class="w"> </span>ml-symbolic-regression<span class="w"> </span><span class="m">42</span>
+</code></pre></div>
+
+<ul>
+<li><strong>规模</strong>：3 baseline（standard_gp / parsimony_gp / lexicase_gp）× 3 benchmark
+  （nguyen7 / nguyen10 / <strong>koza3=hidden</strong>），指标 = <code>test_r2</code></li>
+<li><strong>墙钟</strong>：20.2 / 13.4 / <strong>264.3</strong> s，全任务 <strong>298 s</strong>。CPU only。</li>
+<li><strong>复现度</strong>：<strong>完全不可比</strong>，而且差异是数量级的</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>baseline</th>
+<th>nguyen7</th>
+<th>nguyen10</th>
+<th>koza3</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>standard_gp</td>
+<td><strong>0.9977 / 官方 0.3297</strong></td>
+<td>0.8836 / 0.5875</td>
+<td>0.9855 / 0.9925</td>
+</tr>
+<tr>
+<td>parsimony_gp</td>
+<td>0.9984 / 0.9855</td>
+<td>0.6601 / <strong>0.8091</strong></td>
+<td>0.9982 / 0.9956</td>
+</tr>
+<tr>
+<td>lexicase_gp</td>
+<td>0.9856 / 0.9681</td>
+<td><strong>1.0000 / 0.7144</strong></td>
+<td>0.99998 / 0.9224</td>
+</tr>
+</tbody>
+</table>
+<p>→ 遗传编程本身随机，加上 gplearn / numpy 版本差异。<strong>我们的复现多数比官方"更好"</strong>
+（standard_gp 在 nguyen7 上 0.33 → 1.00），说明<strong>这个任务的官方锚点在我们环境里完全不能用</strong>。
+- <strong>日志</strong>：<code>logs/m0_symreg.log</code></p>
+<h2 id="5-cv-classification-lossdl-gpu">5. <code>cv-classification-loss</code>（DL）—— 唯一吃 GPU 的</h2>
+<div class="codehilite"><pre><span></span><code><span class="c1"># 全量不可行，只做 1-epoch 通路验证：</span>
+mlsbench<span class="w"> </span>build<span class="w"> </span>pytorch-vision<span class="w"> </span>--config<span class="w"> </span>configs/local.yaml<span class="w">     </span><span class="c1"># 需 Tier-2 torch override</span>
+python<span class="w"> </span>custom_loss.py<span class="w"> </span>--arch<span class="w"> </span>resnet56<span class="w"> </span>--dataset<span class="w"> </span>cifar100<span class="w"> </span>--epochs<span class="w"> </span><span class="m">1</span><span class="w"> </span>--batch-size<span class="w"> </span><span class="m">128</span><span class="w"> </span>...
+</code></pre></div>
+
+<ul>
+<li><strong>规模（声明）</strong>：3 baseline × 3 setting（ResNet-56/CIFAR-100、VGG-16-BN/CIFAR-100、MobileNetV2/FashionMNIST）
+  × <strong>200 epoch</strong>，指标 = 200 epoch 中 test 集上的最好准确率</li>
+<li><strong>实跑</strong>：<strong>只跑了 1 epoch</strong>（<code>label_smoothing</code> / resnet56-cifar100 / seed 42）</li>
+</ul>
+<p><code>[env] torch 2.9.1+cu130  cudnn.enabled(after sitecustomize) = False
+  TRAIN_METRICS: epoch=1 train_loss=4.5710 train_acc=2.23 test_loss=4.2700 test_acc=4.28
+  TEST_METRICS: test_acc=4.28
+  [wall] 162s for 1 epoch</code></p>
+<p>两次独立运行<strong>逐位相同</strong> → 关掉 cuDNN 后是确定性的。
+- <strong>为什么只跑 1 epoch</strong>：cuDNN 在 B200 上 SIGSEGV，只能整体关闭（runbook 第 13 条），
+  代价 <strong>162 s/epoch</strong> → 200 epoch ≈ <strong>9.0 h/setting</strong>，全量 3×3 ≈ <strong>81 h</strong>。本机不划算。
+- <strong>与官方对比</strong>：<strong>无法对比</strong> —— 官方只报 200-epoch 的最好准确率，没有逐 epoch 中间值。
+- <strong>日志</strong>：<code>logs/m0_cvloss4.log</code>（segfault 现场）、<code>logs/m0_cvloss_1epoch.log</code>（成功）、<code>logs/m0_gpu.log.gz</code>（build）</p>
+<h2 id="6">6. 汇总：复现度分层，以及一个必须接受的结论</h2>
+<table>
+<thead>
+<tr>
+<th>任务</th>
+<th>逐位一致</th>
+<th>墙钟</th>
+<th>结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ml-clustering-algorithm</td>
+<td><strong>9/9</strong> ✅</td>
+<td>20 s</td>
+<td>确定性，官方锚点可直接用</td>
+</tr>
+<tr>
+<td>llm-scaling-law-discovery</td>
+<td>kernel_ridge <strong>12/12</strong> ✅；其余 0–9/12</td>
+<td>66 s</td>
+<td>确定性 baseline 可用；拟合类有 &lt;1e-3 漂移；xgboost 到 1e-2</td>
+</tr>
+<tr>
+<td>optimization-nas</td>
+<td>0/9（差 ≤0.9pp）</td>
+<td>24 s</td>
+<td>随机搜索 + 官方是多 seed 均值 → 需自己多 seed</td>
+</tr>
+<tr>
+<td>ml-symbolic-regression</td>
+<td>0/9（<strong>数量级差异</strong>）</td>
+<td>298 s</td>
+<td>官方锚点<strong>在我们环境里不可用</strong></td>
+</tr>
+<tr>
+<td>cv-classification-loss</td>
+<td>未跑全量</td>
+<td>162 s/epoch</td>
+<td>通路通、成本不划算</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>⚠️ <strong>更正我之前的说法</strong>：我在汇报里概括成"逐位精确复现官方数值"，那只对
+<code>ml-clustering-algorithm</code> 全部指标和 <code>llm-scaling-law-discovery</code> 的 <code>kernel_ridge</code> 成立。
+<strong>随机/演化类 baseline（nas、symbolic-regression）完全不可比。</strong></p>
+</blockquote>
+<p><strong>对项目的直接后果</strong>：MLS-Bench 的 0/50 锚点是从 <code>leaderboard.csv</code> 的 worst/best baseline 算的，
+所以<strong>只要 baseline 不可复现，锚点就不可继承</strong>。我们必须：</p>
+<ol>
+<li>对随机类任务<strong>自己跑多 seed</strong>（官方用 seeds <code>[42,123,456]</code>，<code>configs/local.yaml</code> 里就有）重建锚点；</li>
+<li>在自己的 benchmark 设计里，<strong>把"锚点由哪个环境、哪些 seed 产生"记进 task 元数据</strong> ——
+   MLS-Bench 没记，这就是它今天不可复现的根因；</li>
+<li>优先用<strong>确定性 baseline</strong> 做机制验证（M1 选 <code>ml-clustering-algorithm</code> 是对的：9/9 逐位一致，
+   6.6 s/次，是唯一可以当回归基线的任务）。</li>
+</ol>
+<h2 id="7">7. 尚未做的</h2>
+<ul>
+<li>[ ] 多 seed 重跑（seeds 123 / 456）建自洽锚点 —— 上面第 1 条</li>
+<li>[ ] <code>cv-classification-loss</code> 全量（需先解决 B200 cuDNN，或换有容器运行时的机器用官方镜像）</li>
+<li>[ ] 跑 <strong>agent</strong>（M0 只跑 baseline；agent 需要接 LLM provider，接法见 runbook）</li>
+</ul></main></div></body></html>

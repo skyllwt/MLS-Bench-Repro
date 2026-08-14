@@ -1,0 +1,128 @@
++ export UV_CACHE_DIR=$SCRATCH/uv-cache
++ UV_CACHE_DIR=$SCRATCH/uv-cache
++ source $SCRATCH/venv-m0/bin/activate
+++ '[' -z '' ']'
+++ '[' -n x ']'
+++ SCRIPT_PATH=$SCRATCH/venv-m0/bin/activate
+++ '[' $SCRATCH/venv-m0/bin/activate = /tmp/m0_mlsbench.sh ']'
+++ deactivate nondestructive
+++ unset -f pydoc
+++ '[' -z '' ']'
+++ '[' -z '' ']'
+++ hash -r
+++ '[' -z '' ']'
+++ unset VIRTUAL_ENV
+++ unset VIRTUAL_ENV_PROMPT
+++ '[' '!' nondestructive = nondestructive ']'
+++ VIRTUAL_ENV=$SCRATCH/venv-m0
+++ '[' linux-gnu = cygwin ']'
+++ '[' linux-gnu = msys ']'
+++ export VIRTUAL_ENV
+++ '[' -z '' ']'
+++ unset SCRIPT_PATH
+++ _OLD_VIRTUAL_PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/root/.claude/skills/ui-ux-pro-max-skill/bin
+++ PATH=$SCRATCH/venv-m0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/root/.claude/skills/ui-ux-pro-max-skill/bin
+++ export PATH
+++ '[' x '!=' x ']'
++++ basename $SCRATCH/venv-m0
+++ VIRTUAL_ENV_PROMPT=venv-m0
+++ export VIRTUAL_ENV_PROMPT
+++ '[' -z '' ']'
+++ '[' -z '' ']'
+++ _OLD_VIRTUAL_PS1=
+++ PS1='(venv-m0) '
+++ export PS1
+++ alias pydoc
+++ true
+++ hash -r
++ cd $SCRATCH/survey/mls-bench/code/MLS-Bench
++ uv pip install -e '.[agent]'
++ tail -30
+   Building mlsbench @ file://$SCRATCH/survey/mls-bench/code/MLS-Bench
+Downloading pydantic-core (2.0MiB)
+Downloading openai (1.6MiB)
+ Downloaded pydantic-core
+ Downloaded openai
+      Built mlsbench @ file://$SCRATCH/survey/mls-bench/code/MLS-Bench
+Prepared 22 packages in 636ms
+Installed 22 packages in 23ms
+ + annotated-types==0.8.0
+ + anthropic==0.121.0
+ + anyio==4.14.2
+ + certifi==2026.7.22
+ + distro==1.9.0
+ + docstring-parser==0.18.0
+ + exceptiongroup==1.3.1
+ + h11==0.16.0
+ + httpcore==1.0.9
+ + httpcore2==2.10.0
+ + httpx==0.28.1
+ + httpx2==2.10.0
+ + idna==3.18
+ + jiter==0.16.0
+ + mlsbench==0.1.0 (from file://$SCRATCH/survey/mls-bench/code/MLS-Bench)
+ + openai==3.0.0
+ + pydantic==2.13.4
+ + pydantic-core==2.46.4
+ + sniffio==1.3.1
+ + tqdm==4.70.0
+ + truststore==0.10.4
+ + typing-inspection==0.4.4
++ which mlsbench
+$SCRATCH/venv-m0/bin/mlsbench
++ mlsbench --help
++ head -40
+Traceback (most recent call last):
+  File "$SCRATCH/venv-m0/bin/mlsbench", line 4, in <module>
+    from mlsbench.cli import main
+  File "$SCRATCH/survey/mls-bench/code/MLS-Bench/src/mlsbench/cli.py", line 41, in <module>
+    from packaging.requirements import Requirement
+ModuleNotFoundError: No module named 'packaging'
++ echo '=== 子命令 ==='
+=== 子命令 ===
++ for c in fetch build agent score
++ echo '--- fetch ---'
+--- fetch ---
++ mlsbench fetch --help
++ head -25
+Traceback (most recent call last):
+  File "$SCRATCH/venv-m0/bin/mlsbench", line 4, in <module>
+    from mlsbench.cli import main
+  File "$SCRATCH/survey/mls-bench/code/MLS-Bench/src/mlsbench/cli.py", line 41, in <module>
+    from packaging.requirements import Requirement
+ModuleNotFoundError: No module named 'packaging'
++ for c in fetch build agent score
++ echo '--- build ---'
+--- build ---
++ mlsbench build --help
++ head -25
+Traceback (most recent call last):
+  File "$SCRATCH/venv-m0/bin/mlsbench", line 4, in <module>
+    from mlsbench.cli import main
+  File "$SCRATCH/survey/mls-bench/code/MLS-Bench/src/mlsbench/cli.py", line 41, in <module>
+    from packaging.requirements import Requirement
+ModuleNotFoundError: No module named 'packaging'
++ for c in fetch build agent score
++ echo '--- agent ---'
+--- agent ---
++ mlsbench agent --help
++ head -25
+Traceback (most recent call last):
+  File "$SCRATCH/venv-m0/bin/mlsbench", line 4, in <module>
+    from mlsbench.cli import main
+  File "$SCRATCH/survey/mls-bench/code/MLS-Bench/src/mlsbench/cli.py", line 41, in <module>
+    from packaging.requirements import Requirement
+ModuleNotFoundError: No module named 'packaging'
++ for c in fetch build agent score
++ echo '--- score ---'
+--- score ---
++ mlsbench score --help
++ head -25
+Traceback (most recent call last):
+  File "$SCRATCH/venv-m0/bin/mlsbench", line 4, in <module>
+    from mlsbench.cli import main
+  File "$SCRATCH/survey/mls-bench/code/MLS-Bench/src/mlsbench/cli.py", line 41, in <module>
+    from packaging.requirements import Requirement
+ModuleNotFoundError: No module named 'packaging'
++ echo MLSBENCH_INSTALL_DONE
+MLSBENCH_INSTALL_DONE

@@ -1,0 +1,124 @@
+[driver] task=llm-scaling-law-discovery seed=42 baselines=(human_exact sldagent_style kernel_ridge xgboost)
+=============== [llm-scaling-law-discovery] baseline=human_exact ===============
+TRAIN_METRICS n_train=1080 n_test=120 n_features=3 train_r2=0.973152 train_mae=0.079117
+TRAIN_METRICS n_train=2702 n_test=117 n_features=4 train_r2=0.950440 train_mae=0.029633
+[INFO] Baseline 'human_exact' result:
+[Test #1] (0 tests remaining; call submit(n=N) to choose which test result to submit as final)
+
+[NOTE] This was your last test. You MUST now call submit(n=X) to choose which test result to submit as your final answer.
+
+### sld-vocab (scripts/sld_vocab.sh)
+Training progress (sld-vocab):
+TRAIN_METRICS n_train=1080 n_test=120 n_features=3 train_r2=0.973152 train_mae=0.079117
+Final metrics (sld-vocab): r2_sld_vocab=0.928503, mae_sld_vocab=0.168489, rmse_sld_vocab=0.226108, nmae_sld_vocab=0.199250
+
+### sld-lrbsz (scripts/sld_lrbsz.sh)
+Training progress (sld-lrbsz):
+TRAIN_METRICS n_train=2702 n_test=117 n_features=4 train_r2=0.950440 train_mae=0.029633
+Final metrics (sld-lrbsz): r2_sld_lrbsz=-0.049770, mae_sld_lrbsz=0.033359, rmse_sld_lrbsz=0.039111, nmae_sld_lrbsz=0.873888
+
+### sld-dataconstrained (scripts/sld_dataconstrained.sh)
+Training progress (sld-dataconstrained):
+TRAIN_METRICS n_train=161 n_test=21 n_features=3 train_r2=0.693244 train_mae=0.314408
+Final metrics (sld-dataconstrained): r2_sld_dataconstrained=0.549931, mae_sld_dataconstrained=0.302833, rmse_sld_dataconstrained=0.372012, nmae_sld_dataconstrained=0.546117
+
+[Leaderboard] Results saved: {'r2_sld_vocab': 0.928503, 'mae_sld_vocab': 0.168489, 'rmse_sld_vocab': 0.226108, 'nmae_sld_vocab': 0.19925, 'elapsed_sld-vocab': 11.4, 'r2_sld_lrbsz': -0.04977, 'mae_sld_lrbsz': 0.033359, 'rmse_sld_lrbsz': 0.039111, 'nmae_sld_lrbsz': 0.873888, 'elapsed_sld-lrbsz': 12.7, 'r2_sld_dataconstrained': 0.549931, 'mae_sld_dataconstrained': 0.302833, 'rmse_sld_dataconstrained': 0.372012, 'nmae_sld_dataconstrained': 0.546117, 'elapsed_sld-dataconstrained': 1.8}
+[INFO] All baselines complete.
+[leaderboard] WAL replay: recovered 1 rows lost by external file replacement
+=============== [llm-scaling-law-discovery] baseline=sldagent_style ===============
+TRAIN_METRICS n_train=1080 n_test=120 n_features=3 train_r2=0.973170 train_mae=0.084461
+TRAIN_METRICS n_train=2702 n_test=117 n_features=4 train_r2=0.939487 train_mae=0.032178
+[INFO] Baseline 'sldagent_style' result:
+[Test #1] (0 tests remaining; call submit(n=N) to choose which test result to submit as final)
+
+[NOTE] This was your last test. You MUST now call submit(n=X) to choose which test result to submit as your final answer.
+
+### sld-vocab (scripts/sld_vocab.sh)
+Training progress (sld-vocab):
+TRAIN_METRICS n_train=1080 n_test=120 n_features=3 train_r2=0.973170 train_mae=0.084461
+Final metrics (sld-vocab): r2_sld_vocab=0.928527, mae_sld_vocab=0.169800, rmse_sld_vocab=0.226071, nmae_sld_vocab=0.200801
+
+### sld-lrbsz (scripts/sld_lrbsz.sh)
+Training progress (sld-lrbsz):
+TRAIN_METRICS n_train=2702 n_test=117 n_features=4 train_r2=0.939487 train_mae=0.032178
+Final metrics (sld-lrbsz): r2_sld_lrbsz=-3.050939, mae_sld_lrbsz=0.062843, rmse_sld_lrbsz=0.076830, nmae_sld_lrbsz=1.646290
+
+### sld-dataconstrained (scripts/sld_dataconstrained.sh)
+Training progress (sld-dataconstrained):
+TRAIN_METRICS n_train=161 n_test=21 n_features=3 train_r2=0.914769 train_mae=0.178754
+Final metrics (sld-dataconstrained): r2_sld_dataconstrained=0.929155, mae_sld_dataconstrained=0.134619, rmse_sld_dataconstrained=0.147595, nmae_sld_dataconstrained=0.242767
+
+[Leaderboard] Results saved: {'r2_sld_vocab': 0.928527, 'mae_sld_vocab': 0.1698, 'rmse_sld_vocab': 0.226071, 'nmae_sld_vocab': 0.200801, 'elapsed_sld-vocab': 1.9, 'r2_sld_lrbsz': -3.050939, 'mae_sld_lrbsz': 0.062843, 'rmse_sld_lrbsz': 0.07683, 'nmae_sld_lrbsz': 1.64629, 'elapsed_sld-lrbsz': 10.8, 'r2_sld_dataconstrained': 0.929155, 'mae_sld_dataconstrained': 0.134619, 'rmse_sld_dataconstrained': 0.147595, 'nmae_sld_dataconstrained': 0.242767, 'elapsed_sld-dataconstrained': 1.8}
+[INFO] All baselines complete.
+[leaderboard] WAL replay: recovered 1 rows lost by external file replacement
+=============== [llm-scaling-law-discovery] baseline=kernel_ridge ===============
+TRAIN_METRICS n_train=1080 n_test=120 n_features=7 train_r2=0.996140 train_mae=0.035245
+TRAIN_METRICS n_train=2702 n_test=117 n_features=9 train_r2=0.989510 train_mae=0.012710
+[INFO] Baseline 'kernel_ridge' result:
+[Test #1] (0 tests remaining; call submit(n=N) to choose which test result to submit as final)
+
+[NOTE] This was your last test. You MUST now call submit(n=X) to choose which test result to submit as your final answer.
+
+### sld-vocab (scripts/sld_vocab.sh)
+Training progress (sld-vocab):
+TRAIN_METRICS n_train=1080 n_test=120 n_features=7 train_r2=0.996140 train_mae=0.035245
+Final metrics (sld-vocab): r2_sld_vocab=-0.567249, mae_sld_vocab=1.038254, rmse_sld_vocab=1.058624, nmae_sld_vocab=1.227810
+
+### sld-lrbsz (scripts/sld_lrbsz.sh)
+Training progress (sld-lrbsz):
+TRAIN_METRICS n_train=2702 n_test=117 n_features=9 train_r2=0.989510 train_mae=0.012710
+Final metrics (sld-lrbsz): r2_sld_lrbsz=-413.696844, mae_sld_lrbsz=0.619399, rmse_sld_lrbsz=0.777352, nmae_sld_lrbsz=16.226260
+
+### sld-dataconstrained (scripts/sld_dataconstrained.sh)
+Training progress (sld-dataconstrained):
+TRAIN_METRICS n_train=161 n_test=21 n_features=7 train_r2=0.974111 train_mae=0.093082
+Final metrics (sld-dataconstrained): r2_sld_dataconstrained=-13.419349, mae_sld_dataconstrained=1.616057, rmse_sld_dataconstrained=2.105668, nmae_sld_dataconstrained=2.914336
+
+[Leaderboard] Results saved: {'r2_sld_vocab': -0.567249, 'mae_sld_vocab': 1.038254, 'rmse_sld_vocab': 1.058624, 'nmae_sld_vocab': 1.22781, 'elapsed_sld-vocab': 2.4, 'r2_sld_lrbsz': -413.696844, 'mae_sld_lrbsz': 0.619399, 'rmse_sld_lrbsz': 0.777352, 'nmae_sld_lrbsz': 16.22626, 'elapsed_sld-lrbsz': 2.6, 'r2_sld_dataconstrained': -13.419349, 'mae_sld_dataconstrained': 1.616057, 'rmse_sld_dataconstrained': 2.105668, 'nmae_sld_dataconstrained': 2.914336, 'elapsed_sld-dataconstrained': 2.3}
+[INFO] All baselines complete.
+[leaderboard] WAL replay: recovered 1 rows lost by external file replacement
+=============== [llm-scaling-law-discovery] baseline=xgboost ===============
+TRAIN_METRICS n_train=1080 n_test=120 n_features=7 train_r2=0.996695 train_mae=0.031668
+TRAIN_METRICS n_train=2702 n_test=117 n_features=9 train_r2=0.979597 train_mae=0.020248
+[INFO] Baseline 'xgboost' result:
+[Test #1] (0 tests remaining; call submit(n=N) to choose which test result to submit as final)
+
+[NOTE] This was your last test. You MUST now call submit(n=X) to choose which test result to submit as your final answer.
+
+### sld-vocab (scripts/sld_vocab.sh)
+Training progress (sld-vocab):
+TRAIN_METRICS n_train=1080 n_test=120 n_features=7 train_r2=0.996695 train_mae=0.031668
+Final metrics (sld-vocab): r2_sld_vocab=0.981847, mae_sld_vocab=0.090288, rmse_sld_vocab=0.113933, nmae_sld_vocab=0.106772
+
+### sld-lrbsz (scripts/sld_lrbsz.sh)
+Training progress (sld-lrbsz):
+TRAIN_METRICS n_train=2702 n_test=117 n_features=9 train_r2=0.979597 train_mae=0.020248
+Final metrics (sld-lrbsz): r2_sld_lrbsz=-1.494887, mae_sld_lrbsz=0.055243, rmse_sld_lrbsz=0.060294, nmae_sld_lrbsz=1.447195
+
+### sld-dataconstrained (scripts/sld_dataconstrained.sh)
+Training progress (sld-dataconstrained):
+TRAIN_METRICS n_train=161 n_test=21 n_features=7 train_r2=0.972684 train_mae=0.087542
+Final metrics (sld-dataconstrained): r2_sld_dataconstrained=0.863521, mae_sld_dataconstrained=0.182295, rmse_sld_dataconstrained=0.204856, nmae_sld_dataconstrained=0.328743
+
+[Leaderboard] Results saved: {'r2_sld_vocab': 0.981847, 'mae_sld_vocab': 0.090288, 'rmse_sld_vocab': 0.113933, 'nmae_sld_vocab': 0.106772, 'elapsed_sld-vocab': 6.2, 'r2_sld_lrbsz': -1.494887, 'mae_sld_lrbsz': 0.055243, 'rmse_sld_lrbsz': 0.060294, 'nmae_sld_lrbsz': 1.447195, 'elapsed_sld-lrbsz': 6.4, 'r2_sld_dataconstrained': 0.863521, 'mae_sld_dataconstrained': 0.182295, 'rmse_sld_dataconstrained': 0.204856, 'nmae_sld_dataconstrained': 0.328743, 'elapsed_sld-dataconstrained': 6.1}
+[INFO] All baselines complete.
+[leaderboard] WAL replay: recovered 1 rows lost by external file replacement
+[driver] anchors:
+Task: llm-scaling-law-discovery
+Baselines: baseline:human_exact, baseline:kernel_ridge, baseline:sldagent_style, baseline:xgboost
+
+  Metric                    Direction         Worst          Best
+  ------------------------  ---------  ------------  ------------
+  r2_sld_vocab                 higher       -0.5672        0.9814
+  mae_sld_vocab                 lower        1.0383        0.0907
+  rmse_sld_vocab                lower        1.0586        0.1153
+  nmae_sld_vocab                lower        1.2278        0.1073
+  r2_sld_lrbsz                 higher     -413.6968       -0.0498
+  mae_sld_lrbsz                 lower        0.6194        0.0334
+  rmse_sld_lrbsz                lower        0.7774        0.0391
+  nmae_sld_lrbsz                lower       16.2263        0.8739
+  r2_sld_dataconstrained       higher      -13.4193        0.9292
+  mae_sld_dataconstrained       lower        1.6161        0.1346
+  rmse_sld_dataconstrained      lower        2.1057        0.1476
+  nmae_sld_dataconstrained      lower        2.9143        0.2428
+DRIVER_DONE_llm-scaling-law-discovery

@@ -1,0 +1,286 @@
+<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MLS-Bench · MLS-Bench-Repro</title><link rel="stylesheet" href="style.css"></head><body><div class="wrap"><nav><h1>MLS-Bench-Repro</h1><div class="sub">单卡 B200 · 无容器运行时 · 复现 + 完整性审计</div><div class="grp">Overview</div><a href="README.html">README / 结论摘要</a><div class="grp">M0 reproduction</div><a href="m0-experiments.html">实验记录（5 个任务）</a><a href="m0-runbook.html">Runbook（14 个坑 + 评分内部语义）</a><div class="grp">Design</div><a href="open-ended-conversions.html">五个任务的 Open-Ended 改造</a><a href="benchmark-design.html">设计 v0（六机制）</a><a href="adr-0001-edit-space.html">ADR-0001 编辑面</a><div class="grp">Survey</div><a href="survey-convention.html">调研规范</a><a href="survey-mls-bench.html" class=on>MLS-Bench</a><a href="survey-researchclawbench.html">ResearchClawBench</a><div class="grp">Repo</div><a href="https://github.com/skyllwt/MLS-Bench-Repro">GitHub 源码 / evidence / patches</a></nav><main><h1 id="mls-bench">MLS-Bench</h1>
+<ul>
+<li><strong>调研日期</strong>：2026-08-13</li>
+<li><strong>一句话</strong>：140 个"在固定研究脚手架里改一个算法组件"的可执行任务，考 AI 能否发明<strong>可迁移</strong>（跨 seed / dataset / scale）的 ML 方法 —— 不是刷单个 leaderboard。</li>
+<li><strong>状态</strong>：active（2026.8 还在更新，已被 Qwen3.8-Max、Kimi K3 采用做官方评测）</li>
+<li>全名：<em>MLS-Bench: A Holistic and Rigorous Assessment of AI Systems on Building Better AI</em></li>
+<li>arXiv 2605.08678（NeurIPS 2026 模板）；Berkeley / Princeton / 清华 / Purdue / UW / Harvard / UPenn / 上交 / UCSD / CMU</li>
+</ul>
+<h2 id="1">1. 它到底测什么</h2>
+<p>给 agent 一个<strong>已有的强 baseline 代码库</strong>，让它在<strong>受限编辑面</strong>内提出一个算法改动（新 loss / optimizer / 采样器 / 正则项 / 调度策略），然后在多个 setting 上跑，看增益是否迁移。</p>
+<ul>
+<li>140 tasks × 12 areas（<code>metadata/areas_final.json</code>，各 area 数量相加 = 140，已核对）：</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>area</th>
+<th>n</th>
+<th>area</th>
+<th>n</th>
+<th>area</th>
+<th>n</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>LM 语言模型</td>
+<td>18</td>
+<td>Opt 优化与理论</td>
+<td>13</td>
+<td>DL 深度学习</td>
+<td>11</td>
+</tr>
+<tr>
+<td>CAL 经典/自适应学习</td>
+<td>14</td>
+<td>Rob 机器人</td>
+<td>12</td>
+<td><strong>Sci AI for Science</strong></td>
+<td><strong>10</strong></td>
+</tr>
+<tr>
+<td>RL</td>
+<td>13</td>
+<td>V&amp;G 视觉与生成</td>
+<td>11</td>
+<td>Sys 系统/高效ML</td>
+<td>10</td>
+</tr>
+<tr>
+<td>TS 时序</td>
+<td>10</td>
+<td>SCR 结构化与因果</td>
+<td>10</td>
+<td>TL 可信学习</td>
+<td>8</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>MLS-Bench-Lite</strong> = 30 task 子集，覆盖全部 12 area，官方 leaderboard 就跑这个。</li>
+<li><strong>Sci area 的 10 个 task</strong>（<code>areas_final.json['Sci']</code>）：
+  <code>ai4bio-mutation-effect-prediction</code> / <code>ai4bio-protein-inverse-folding</code> / <code>ai4bio-protein-structure-repr</code> /
+  <code>ai4sci-climate-emulation</code> / <code>ai4sci-inverse-diffusion-algo</code> / <code>ai4sci-mol-property-prediction</code> /
+  <code>ai4sci-pla-binding-affinity</code> / <code>ai4sci-vs-contrastive-scoring</code> / <code>ai4sci-weather-forecast-aggregation</code> /
+  <strong><code>pde-design-solver</code></strong>（命名不带 ai4 前缀，按目录名 grep <code>ai4*</code> 只会捞到 9 个 —— 踩过）</li>
+</ul>
+<h2 id="2">2. 评测协议 ← 重点</h2>
+<ul>
+<li>每个 task 一个 <code>score_spec.py</code>，用自家 DSL（<code>from mlsbench.scoring.dsl import *</code>）声明式定义：
+  <code>term(name, col(...).lower()/.higher().bounded_power(bound=...))</code>。</li>
+<li><strong>归一化锚点是动态的</strong>：<em>worst baseline = 0 分，best baseline = 50 分</em>
+  （<code>tasks/ai4sci-climate-emulation/score_spec.py</code> docstring）。所以 <strong>&gt;50 = 超过该 task 最强人类 baseline</strong>
+  —— 和 ResearchClawBench 的 50 分语义撞上了，两个 benchmark 独立收敛到同一个设计。</li>
+<li>baseline 分数已预填在每个 task 的 <code>leaderboard.csv</code>（含 <code>seed</code> 列、多 baseline 多 seed，实测
+  <code>ai4sci-climate-emulation</code> 有 cnn/ed/unet/hsr 四条 baseline @ seed 42），跑 agent 就能直接出归一化分。</li>
+<li><strong>隐藏测试</strong>：<code>config.json</code> 的 <code>test_cmds</code> 里有 <code>"hidden": true</code> 的项
+  （climate-emulation 的 <code>long-200ep</code> 就是隐藏的），agent 只看到 short/medium，长程泛化被藏起来评。</li>
+<li><strong>编辑面锁死</strong>：<code>"allow_create": false</code>（不许新建文件）、<code>"rigorous_codebase": true</code>；
+  baseline 以 <code>edits/*.edit.py</code> 的 patch 形式提供。这是它防"绕过任务改评测"的主要手段。</li>
+<li><strong>算力预算</strong>：官方推荐 <strong>agent 每 task 5 小时</strong>（<code>[agent] timeout_sec = 18000</code>），leaderboard 全部按这个跑，
+  改了就不可比。verifier 超时按 task 单独设（climate 三档 2h/3h/6h，各带 <code>compute: 0.33</code> 权重）。</li>
+</ul>
+<h2 id="3">3. 代码实况</h2>
+<div class="codehilite"><pre><span></span><code><span class="nx">src</span><span class="o">/</span><span class="nx">mlsbench</span><span class="o">/</span><span class="w">     </span><span class="nx">CLI</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="nx">agent</span><span class="w"> </span><span class="nx">loop</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="nx">执行后端</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="nx">scoring</span><span class="err">（</span><span class="nx">scheduler</span><span class="p">.</span><span class="nx">py</span><span class="w"> </span><span class="nx">自带单节点</span><span class="w"> </span><span class="nx">GPU</span><span class="w"> </span><span class="nx">队列</span><span class="err">）</span>
+<span class="nx">src</span><span class="o">/</span><span class="nx">openevolve</span><span class="o">/</span><span class="w">   </span><span class="nx">vendored</span><span class="w"> </span><span class="nx">OpenEvolve</span><span class="w"> </span><span class="err">——</span><span class="w"> </span><span class="nx">进化式搜索</span><span class="w"> </span><span class="nx">agent</span><span class="err">（</span><span class="nx">含</span><span class="w"> </span><span class="nx">novelty_judge</span><span class="p">.</span><span class="nx">py</span><span class="err">、</span><span class="nx">database</span><span class="p">.</span><span class="nx">py</span><span class="err">）</span>
+<span class="nx">tasks</span><span class="o">/</span><span class="p">&lt;</span><span class="nx">task</span><span class="p">&gt;</span><span class="o">/</span><span class="w">     </span><span class="mi">140</span><span class="w"> </span><span class="nx">个</span><span class="w"> </span><span class="nx">task</span><span class="w"> </span><span class="nx">定义</span><span class="err">：</span><span class="nx">config</span><span class="p">.</span><span class="nx">json</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="nx">score_spec</span><span class="p">.</span><span class="nx">py</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="nx">parser</span><span class="p">.</span><span class="nx">py</span><span class="w"> </span><span class="o">/</span>
+<span class="w">                  </span><span class="nx">task_description</span><span class="p">.</span><span class="nx">md</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="nx">scripts</span><span class="o">/*</span><span class="p">.</span><span class="nx">sh</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="nx">edits</span><span class="o">/*</span><span class="p">.</span><span class="nx">edit</span><span class="p">.</span><span class="nx">py</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="nx">leaderboard</span><span class="p">.</span><span class="nx">csv</span>
+<span class="nx">harbor</span><span class="o">/</span><span class="w"> </span><span class="p">(</span><span class="mi">451</span><span class="nx">M</span><span class="p">)</span><span class="w">    </span><span class="nx">预渲染的</span><span class="w"> </span><span class="nx">Harbor</span><span class="w"> </span><span class="nx">数据集</span><span class="err">，</span><span class="mi">140</span><span class="w"> </span><span class="nx">task</span><span class="err">，</span><span class="nx">可用任意</span><span class="w"> </span><span class="nx">Harbor</span><span class="w"> </span><span class="nx">agent</span><span class="w"> </span><span class="nx">跑</span>
+<span class="nx">vendor</span><span class="o">/</span><span class="w">           </span><span class="nx">外部</span><span class="w"> </span><span class="kn">package</span><span class="w"> </span><span class="nx">注册表</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="nx">pre</span><span class="o">-</span><span class="nx">edit</span><span class="w"> </span><span class="nx">patch</span>
+<span class="nx">configs</span><span class="o">/</span><span class="w">          </span><span class="nx">react</span><span class="p">.</span><span class="nx">yaml</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="nx">openevolve</span><span class="p">.</span><span class="nx">yaml</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="nx">discover</span><span class="p">.</span><span class="nx">yaml</span>
+</code></pre></div>
+
+<ul>
+<li>仓库 <code>tasks/</code> <strong>实测 140 个目录</strong>，与论文声称一致 ✅（<code>ls -d tasks/*/ | wc -l</code> = 140）。</li>
+<li>10255 个 .py（绝大多数在 harbor/ 和 vendor/，核心 <code>src/mlsbench</code> 只有 1.3M）。</li>
+<li>runtime 三选一：<code>container_runtime: docker | apptainer | local</code>（conda 兜底）；
+  scheduler 二选一：SLURM 或自带单节点 GPU 队列（<code>--gpus 0,1,2,3</code>）。</li>
+<li>三条主要入口：<code>mlsbench fetch/build</code> → <code>mlsbench agent &lt;task&gt; --model &lt;m&gt;</code> → <code>mlsbench score task &lt;task&gt;</code>。</li>
+<li><strong>未跑通验证</strong>（还没实际执行，见 Gaps）。</li>
+</ul>
+<h2 id="4">4. 数据实况</h2>
+<p>HF <code>Bohan22/MLS-Bench-Tasks</code> 共 <strong>2201 文件 / 575.9 GB</strong>，但构成极度偏斜：</p>
+<table>
+<thead>
+<tr>
+<th>类型</th>
+<th>文件数</th>
+<th>体积</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>.sif</code>（Apptainer 镜像）</strong></td>
+<td>67</td>
+<td><strong>575.93 GB</strong></td>
+</tr>
+<tr>
+<td>.py / .sh / .json / .md / .jsonl / .yaml</td>
+<td>~2110</td>
+<td><strong>~20 MB</strong></td>
+</tr>
+</tbody>
+</table>
+<p>单个最大：<code>sif/Neural-Solver-Library.sif</code> <strong>112 GB</strong>、<code>LLaDA.sif</code> 34 GB、<code>ClimaX.sif</code> 26 GB。</p>
+<ul>
+<li><strong><code>--exclude "*.sif"</code> 后只有 24 MB</strong>，task 定义全在里面。我们只拉了这部分（教训：无脑 <code>hf download</code> 会拖 576 GB，实测拖到 249 GB 才掐掉）。</li>
+<li>HF 的 <code>tasks/</code> 只有 <strong>49 个目录</strong>，而 repo 里是 140 个 —— HF 侧只补充需要额外数据/镜像的那批，<strong>task 定义的权威来源是 GitHub repo</strong>。</li>
+<li>镜像另有 Docker Hub 副本（<code>bohanlyu2022/mlsbench-harbor-*</code>），要跑时按 task 单拉，别整包下。</li>
+</ul>
+<h2 id="4b-papertextabsmaintabtex12-area">4b. 分数实况（<code>paper/tex/tabs/maintab.tex</code>，12 area 算术平均）</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>LM</th>
+<th>Rob</th>
+<th>V&amp;G</th>
+<th>RL</th>
+<th>Sys</th>
+<th><strong>Sci</strong></th>
+<th>Opt</th>
+<th>CAL</th>
+<th>DL</th>
+<th>TS</th>
+<th>SCR</th>
+<th>TL</th>
+<th><strong>Avg</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Human SOTA</strong></td>
+<td>43.7</td>
+<td>41.7</td>
+<td>41.3</td>
+<td>35.2</td>
+<td>45.6</td>
+<td><strong>43.3</strong></td>
+<td>41.3</td>
+<td>41.3</td>
+<td>41.3</td>
+<td>42.8</td>
+<td>47.6</td>
+<td>45.6</td>
+<td><strong>42.6</strong></td>
+</tr>
+<tr>
+<td><em>Vanilla</em> Claude Opus 4.6</td>
+<td>26.9</td>
+<td>38.4</td>
+<td>12.7</td>
+<td>21.8</td>
+<td>33.9</td>
+<td>26.2</td>
+<td>31.3</td>
+<td>30.1</td>
+<td>36.6</td>
+<td>26.5</td>
+<td>26.6</td>
+<td>26.7</td>
+<td>28.1</td>
+</tr>
+<tr>
+<td><em>Vanilla</em> Gemini 3.1 Pro</td>
+<td>39.0</td>
+<td>23.2</td>
+<td>21.6</td>
+<td>10.9</td>
+<td>29.7</td>
+<td>33.4</td>
+<td>42.7</td>
+<td>18.6</td>
+<td>40.4</td>
+<td>16.2</td>
+<td>12.4</td>
+<td>30.1</td>
+<td>26.5</td>
+</tr>
+<tr>
+<td><strong>Agent</strong> Claude Opus 4.6</td>
+<td>35.0</td>
+<td>45.6</td>
+<td>31.2</td>
+<td>28.2</td>
+<td>41.9</td>
+<td>28.2</td>
+<td><strong>50.1</strong></td>
+<td>36.6</td>
+<td>38.5</td>
+<td>29.8</td>
+<td>39.9</td>
+<td>27.6</td>
+<td><strong>36.0</strong></td>
+</tr>
+<tr>
+<td><strong>Agent</strong> Gemini 3.1 Pro</td>
+<td>43.8</td>
+<td>31.9</td>
+<td>34.4</td>
+<td>26.9</td>
+<td>38.0</td>
+<td><strong>34.4</strong></td>
+<td>42.9</td>
+<td>27.1</td>
+<td>44.8</td>
+<td>34.7</td>
+<td>25.8</td>
+<td>33.5</td>
+<td>34.9</td>
+</tr>
+<tr>
+<td><strong>Agent</strong> GPT-5.4</td>
+<td>34.7</td>
+<td>21.1</td>
+<td>21.4</td>
+<td>12.4</td>
+<td>22.5</td>
+<td>23.1</td>
+<td>45.4</td>
+<td>34.6</td>
+<td>31.6</td>
+<td>19.5</td>
+<td>28.4</td>
+<td>39.4</td>
+<td>27.8</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>最好成绩 <strong>36.0（Agent Claude Opus 4.6）vs Human SOTA 42.6</strong> —— 整体仍低于人类，但差距只有 ~6.6 分。</li>
+<li><strong>agent 脚手架带来 +8～10 分</strong>（Vanilla 28.1 → Agent 36.0），比换模型的影响大。</li>
+<li><strong>Opt area 已被超越</strong>：Agent Claude Opus 4.6 拿 50.1 &gt; Human 41.3。说明纯优化算法设计上 AI 已到人类线以上。</li>
+<li><strong>Sci area 是最落后的领域之一</strong>：Human 43.3，最好 agent 只有 34.4（Gemini）/ 28.2（Claude）。
+  → 与 ResearchClawBench 的结论一致（那边 0/703 达 50）。<strong>"AI 做科学"目前明确没到人类水平，这是我们的机会窗口。</strong></li>
+</ul>
+<h2 id="5">5. 对我们的价值</h2>
+<p><strong>高。这是目前和我们要做的事最接近的参照系。</strong></p>
+<p>可直接借的四点：
+1. <strong>动态 baseline 锚点归一化</strong>（worst=0 / best=50）—— 解决跨 task 分数不可比，比固定阈值好。
+2. <strong><code>hidden: true</code> 隐藏 split</strong> —— 低成本防过拟合评测集。
+3. <strong>受限编辑面 + <code>allow_create: false</code></strong> —— 把"agent 改评测脚本作弊"这条路堵死，且让改动可 diff、可归因。
+4. <strong>声明式 scoring DSL</strong> —— 加新 task 只写 <code>score_spec.py</code>，不碰 harness。这个抽象值得抄。</p>
+<p>单卡 B200 可行性：自带单节点 scheduler + <code>container_runtime: apptainer</code> 就能跑，<code>compute_scale</code> 选项专门为
+H200 级大卡加过（PR #9）。但 <code>mlsys-fused-attention</code> 明确针对 H100 调优，B200 上 baseline 数会漂 → 这类
+Sys task 不可直接对比 leaderboard。<strong>Sci area 的 10 个 task 单卡跑最现实</strong>，也是我们的目标域。</p>
+<p>不适配的地方：它的 Sci 只占 10/140，且全是"给定 codebase 改一个组件"的形态 —— <strong>没有假设提出、实验设计、
+文献综合</strong>。我们如果要做 AI4Science，这块空白正是差异点（RCB 补的就是这一块）。</p>
+<h2 id="6-gaps">6. Gaps &amp; 疑问</h2>
+<ul>
+<li>[ ] <strong>没实际跑通</strong>。至少要跑一个 Sci task 的 baseline 验证环境（README 自己也建议先跑 baseline）。</li>
+<li>[x] ~~论文 leaderboard 分数~~ → 已从 <code>tex/tabs/maintab.tex</code> 抄入 §4b。</li>
+<li>[ ] 附录还没读：<code>e_prompts_and_tools.tex</code>（agent prompt 与工具集）、<code>d_human_expert_assessment.tex</code>
+      （Human SOTA 42.6 怎么测出来的 —— 这个方法论对我们定 baseline 很关键）、<code>exp_hack_ablation.pdf</code>
+      / <code>exp_hidden_bias.pdf</code>（作弊与隐藏 split 偏差的消融，正是我们要抄的防作弊证据）。</li>
+<li>[ ] <code>metadata/mls_bench_lite.json</code> 里装的是 <strong>15 个 leaderboard 模型定义</strong>，不是 30 个 task 列表 ——
+      文件名有误导；Lite 的 task 清单在 repo README 的折叠表里。</li>
+<li>[ ] 论文说 12 domains 含 "AI for Science"，但 <code>pde-design-solver</code> 归 Sci、<code>ai4sci-inverse-diffusion-algo</code>
+      更像方法学 —— area 划分标准需要读论文 §确认。</li>
+<li>[ ] 2026.5 改过聚合方式（几何平均 → 算术平均），旧引用的数字要注意版本。</li>
+</ul>
+<h2 id="_1">本地文件</h2>
+<div class="codehilite"><pre><span></span><code>paper/paper.pdf (5.2M) + paper.txt + tex/（sections/ 齐全）
+code/MLS-Bench/         503M，git clone --depth 1
+data/MLS-Bench-Tasks/   24M（已排除 .sif）
+</code></pre></div></main></div></body></html>

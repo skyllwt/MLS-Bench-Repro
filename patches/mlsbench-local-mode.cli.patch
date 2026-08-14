@@ -1,0 +1,130 @@
+--- $SCRATCH/cli.py.orig	2026-08-13 01:36:42.370585907 +0000
++++ src/mlsbench/cli.py	2026-08-13 02:35:18.824303924 +0000
+@@ -482,6 +482,25 @@
+     if not base_image:
+         return []
+     info = _parse_base_image(base_image)
++    # MLS-BENCH-PATCH(ai4science-bench): 35/66 pkg_configs pin torch==2.5.1. Its transitive
++    # `nvidia-cudnn-cu12==9.1.0.70` is still live on PyPI but MISSING from the cu121/cu124
++    # wheel indexes, and `--index-url` is exclusive -> resolve fails. See _apply_torch_override
++    # tier 1 for the parity-preserving fix. Blackwell/B200 (sm_100) additionally needs cu128+,
++    # which is what this version override (tier 2) is for.
++    # Allow an explicit override so local builds remain possible; NOTE this changes
++    # numerics, so baselines MUST be re-run to establish self-consistent anchors.
++    _ov_torch = os.environ.get("MLSBENCH_TORCH_VERSION", "").strip()
++    _ov_tv = os.environ.get("MLSBENCH_TORCHVISION_VERSION", "").strip()
++    _ov_cuda = os.environ.get("MLSBENCH_TORCH_CUDA", "").strip()
++    if _ov_torch and info["torch"]:
++        logger.warning(
++            "[torch-override] base_image pins torch==%s (%s); overriding to torch==%s (%s)",
++            info["torch"], info["cuda"] or "cpu", _ov_torch, _ov_cuda or "cpu",
++        )
++        info = dict(info)
++        info["torch"] = _ov_torch
++        if _ov_cuda:
++            info["cuda"] = _ov_cuda
+     cmds: list[str] = []
+     if info["torch"]:
+         torch_spec = f"torch=={info['torch']}"
+@@ -493,7 +512,7 @@
+             "2.5": "0.20.1",
+         }
+         torch_minor = ".".join(info["torch"].split(".")[:2])
+-        tv_version = tv_map.get(torch_minor, "")
++        tv_version = _ov_tv or tv_map.get(torch_minor, "")
+         extras = f" torchvision=={tv_version}" if tv_version else ""
+         if info["cuda"]:
+             cmds.append(
+@@ -720,6 +739,23 @@
+     for bind in resolve_data_binds(pkg_config, data_root):
+         host_path, container_path = bind.split(":", 1)
+         path_map[container_path] = str(Path(host_path).expanduser().resolve())
++    # MLS-BENCH-PATCH(ai4science-bench): `extra_files` is COPY'd into the image in
++    # Docker/Apptainer mode but was invisible in local mode, so install_cmds that
++    # reference the container-side dst (e.g. `python /opt/mlsbench-extra/prepare_data.py`)
++    # failed with exit 2. Map each dst -> resolved host src. Affects 4 packages:
++    # CleanDiffuser, humanoid-gym, scaling-law-lab, robomimic.
++    for ef in pkg_config.get("extra_files", []) or []:
++        raw_src = str(ef.get("src", "")).strip()
++        dst = str(ef.get("dst", "")).strip()
++        if not raw_src or not dst:
++            continue
++        src = expand_path_template(raw_src, data_root).replace(
++            "{project_root}", str(PROJECT_ROOT)
++        )
++        src_path = Path(src).expanduser()
++        if src_path.exists():
++            path_map.setdefault(dst, str(src_path.resolve()))
++            path_map.setdefault(str(Path(dst).parent), str(src_path.resolve().parent))
+     return path_map
+ 
+ 
+@@ -734,6 +770,60 @@
+     return env
+ 
+ 
++def _apply_torch_override(cmd: str) -> str:
++    """MLS-BENCH-PATCH(ai4science-bench): make torch installs work again. Two tiers.
++
++    TIER 1 (always on, PARITY-PRESERVING): append `--extra-index-url https://pypi.org/simple`
++    to any pip command pinned to a download.pytorch.org index. 35 of 66 pkg_configs pin
++    torch==2.5.1, whose transitive `nvidia-cudnn-cu12==9.1.0.70` is **still live on PyPI
++    (yanked=False, verified) but is absent from the cu121/cu124 wheel indexes** (their 9.x
++    listing jumps 9.0.0.312 -> 9.1.1.17). Because `--index-url` is EXCLUSIVE, pip cannot
++    fall back to PyPI and the resolve fails. Adding PyPI as an extra index fixes the build
++    with ZERO change to the resolved torch version, so baseline numerics stay comparable to
++    the published leaderboard. Verified: torch 2.5.1+cu121 + torchvision 0.20.1 install OK.
++
++    TIER 2 (opt-in via MLSBENCH_TORCH_VERSION/…_TORCHVISION_VERSION/…_TORCH_CUDA): rewrite the
++    pins outright. Only needed when the package must actually launch CUDA kernels on
++    Blackwell/B200 (sm_100): torch 2.5.1 wheels stop at sm_90, so a real kernel dies with
++    "PTX JIT compiler library not found" (verified on this box). NOTE tier 2 CHANGES NUMERICS
++    -> re-run every baseline to build self-consistent anchors.
++
++    Caveat found the hard way: `ensure_conda_env` calls `_conda_base_install_cmds`
++    UNCONDITIONALLY, ignoring `use_cuda` — so even CPU-only packages whose base_image is a
++    pytorch image (e.g. naslib) go through the torch install and need tier 1.
++    """
++    ov_torch = os.environ.get("MLSBENCH_TORCH_VERSION", "").strip()
++    if not ov_torch:
++        # Tier 1 only.
++        if ("pip install" in cmd or "pip3 install" in cmd) and "download.pytorch.org/whl/" in cmd \
++                and "--extra-index-url" not in cmd:
++            fixed = cmd.rstrip() + " --extra-index-url https://pypi.org/simple"
++            logger.warning("[torch-index-fix] added PyPI extra index:\n  %s", fixed)
++            return fixed
++        return cmd
++    ov_tv = os.environ.get("MLSBENCH_TORCHVISION_VERSION", "").strip()
++    ov_cuda = os.environ.get("MLSBENCH_TORCH_CUDA", "").strip()
++    if "pip install" not in cmd and "pip3 install" not in cmd:
++        return cmd
++    if not re.search(r"(?<![A-Za-z0-9_.-])torch(vision|audio)?(==|\s|$)", cmd):
++        return cmd
++    out = re.sub(r"(?<![A-Za-z0-9_.-])torch==[0-9][^\s'\"]*", f"torch=={ov_torch}", cmd)
++    if ov_tv:
++        out = re.sub(r"(?<![A-Za-z0-9_.-])torchvision==[0-9][^\s'\"]*",
++                     f"torchvision=={ov_tv}", out)
++    if ov_cuda:
++        if "download.pytorch.org/whl/" in out:
++            out = re.sub(r"download\.pytorch\.org/whl/[A-Za-z0-9._]+",
++                         f"download.pytorch.org/whl/{ov_cuda}", out)
++        else:
++            out = out.rstrip() + f" --index-url https://download.pytorch.org/whl/{ov_cuda}"
++    if "download.pytorch.org/whl/" in out and "--extra-index-url" not in out:
++        out = out.rstrip() + " --extra-index-url https://pypi.org/simple"
++    if out != cmd:
++        logger.warning("[torch-override] install_cmd rewritten:\n  from: %s\n  to:   %s", cmd, out)
++    return out
++
++
+ def _should_skip_local_install_cmd(cmd: str) -> bool:
+     stripped = cmd.strip()
+     if not stripped:
+@@ -856,6 +946,7 @@
+         expanded = expand_path_template(str(raw_cmd), data_root)
+         translated = _translate_local_string(expanded, _resolve_local_path_map(pkg_config, pkg_dir, data_root), build_env)
+         translated = _prefer_env_python_for_pip(translated, use_conda=use_conda)
++        translated = _apply_torch_override(translated)
+         if _should_skip_local_install_cmd(translated):
+             logger.info("[local-build] Skipping privileged/container-only install command: %s", raw_cmd)
+             continue
