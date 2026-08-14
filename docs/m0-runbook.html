@@ -302,8 +302,9 @@ harbor/tasks/mls-bench__&lt;task&gt;/tests/meta/                            # �
 <blockquote>
 <p>📄 <strong>逐任务的完整实验记录见 <code>m0-experiments.md</code></strong> —— 那里有 5 个任务各自的命令、规模、
 全部实测数值 vs 官方、墙钟、日志位置。<strong>复现度按任务分层，不要一概而论</strong>：
-clustering 全部逐位一致、scaling-law 只有 <code>kernel_ridge</code> 逐位一致、
-<strong>nas 与 symbolic-regression 完全不可比</strong>（随机/演化类 + 官方是多 seed 均值）。</p>
+按 <code>(model, seed)</code> 对齐后：clustering 9/9、symbolic-regression 9/9、nas 20/21 全部逐位一致，
+scaling-law 只有 <code>xgboost</code> 有真实偏差。<strong>注意官方 nas 用 seed 0–4、symreg 用 42/123/456，
+且锚点取的是 <code>mean</code> 行</strong> —— 拿单 seed 去对 <code>mean</code> 会得出错误的"不可复现"结论（我犯过）。</p>
 </blockquote>
 <p><code>ml-clustering-algorithm</code> / kmeans / seed 42，我们的运行 vs 官方 <code>leaderboard.csv</code>：</p>
 <table>

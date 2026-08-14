@@ -26,47 +26,67 @@ jumps <code>9.0.0.312 → 9.1.1.17</code>), and <code>--index-url</code> is <em>
 images, which is presumably why the HF dataset ships 576 GB of <code>.sif</code>.</p>
 <p><strong>Parity-preserving fix</strong>: append <code>--extra-index-url https://pypi.org/simple</code>. torch stays at
 2.5.1, so numbers remain comparable. See <code>patches/mlsbench-local-mode.cli.patch</code>.</p>
-<h3 id="2-reproducibility-of-the-shipped-baselines-is-stratified-and-the-050-anchors-inherit-that">2. Reproducibility of the shipped baselines is stratified — and the 0/50 anchors inherit that</h3>
-<p>MLS-Bench normalises scores against <em>worst baseline → 0, best baseline → 50</em> computed live from
-<code>leaderboard.csv</code>. So <strong>if a baseline does not reproduce, neither does the anchor.</strong></p>
+<h3 id="2-the-shipped-baselines-do-reproduce-but-only-if-you-compare-like-with-like">2. The shipped baselines DO reproduce — but only if you compare like with like</h3>
+<p>MLS-Bench normalises scores against <em>worst baseline → 0, best baseline → 50</em>, recomputed live from
+<code>leaderboard.csv</code>. So the anchors are only as inheritable as the baseline rows behind them. We
+re-ran the baselines and compared <strong>matching on <code>(model, seed)</code></strong> and at the precision the shipped
+CSV actually stores:</p>
 <table>
 <thead>
 <tr>
 <th>Task</th>
-<th>metrics bit-identical to shipped</th>
-<th>wall clock</th>
+<th>official seeds</th>
+<th>ours, bit-identical</th>
+<th>note</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>ml-clustering-algorithm</code></td>
+<td>42</td>
 <td><strong>9/9</strong> ✅</td>
-<td>20 s</td>
-</tr>
-<tr>
-<td><code>llm-scaling-law-discovery</code></td>
-<td><code>kernel_ridge</code> <strong>12/12</strong> ✅; <code>human_exact</code> 9/12; <code>xgboost</code> <strong>0/12</strong> (Δ~1e-2)</td>
-<td>66 s</td>
-</tr>
-<tr>
-<td><code>optimization-nas</code></td>
-<td>0/9 (Δ ≤ 0.9 pp — random search, shipped anchors are multi-seed means)</td>
-<td>24 s</td>
+<td>deterministic</td>
 </tr>
 <tr>
 <td><code>ml-symbolic-regression</code></td>
-<td>0/9, <strong>order-of-magnitude</strong> (<code>standard_gp</code> on nguyen7: shipped 0.33 → ours <strong>1.00</strong>)</td>
-<td>298 s</td>
+<td>42, 123, 456 (+<code>mean</code>)</td>
+<td><strong>9/9</strong> ✅ (seed 42)</td>
+<td>GP, still exact</td>
+</tr>
+<tr>
+<td><code>optimization-nas</code></td>
+<td>0–4 (+<code>mean</code>)</td>
+<td><strong>20/21</strong> ✅</td>
+<td>the one miss is a 5th-decimal mean-of-rounded artifact</td>
+</tr>
+<tr>
+<td><code>llm-scaling-law-discovery</code></td>
+<td>42</td>
+<td><code>kernel_ridge</code> <strong>12/12</strong> ✅ · <code>human_exact</code> 10/12 · <code>sldagent_style</code> 8/12 · <strong><code>xgboost</code> 0/12</strong></td>
+<td>misses are 1e-5 except xgboost (4e-4 … 1e-2)</td>
 </tr>
 <tr>
 <td><code>cv-classification-loss</code></td>
+<td>42</td>
 <td>not run in full (see #4)</td>
-<td>162 s/epoch</td>
+<td></td>
 </tr>
 </tbody>
 </table>
-<p>Deterministic algorithms reproduce exactly; stochastic/evolutionary ones do not. Full per-task
-records: <a href="m0-experiments.html"><code>reports/m0-experiments.md</code></a>.</p>
+<p><strong>The only genuine deviation is <code>xgboost</code></strong> (library version), plus two curve-fitting baselines
+differing in the 5th–6th decimal. Everything else is bit-exact.</p>
+<blockquote>
+<p>⚠️ <strong>We got this wrong first time round and want to be explicit about it.</strong> An earlier revision of
+this README claimed nas and symbolic-regression were "0/9, order-of-magnitude" irreproducible.
+Both were artefacts of our own comparison: (a) their anchors are built from <strong><code>mean</code> rows over a
+specific seed set</strong> (0–4 and 42/123/456), and we were diffing a single seed-42 run against that
+mean; (b) we formatted with <code>%.6f</code> while the CSV stores fewer digits, so <code>45.46666…</code> vs <code>45.4667</code>
+read as a mismatch. Matching on <code>(model, seed)</code> and respecting stored precision, they reproduce.</p>
+</blockquote>
+<p><strong>The real usability finding</strong>: <code>leaderboard.csv</code> interleaves per-seed rows and an aggregate <code>mean</code>
+row in the same table with no schema hint, and records nothing about the environment that produced
+them. A naive diff therefore yields a confident false "not reproducible" — as ours did. Recording
+the seed set and the library versions alongside the anchors would have prevented it.</p>
 <h3 id="3-four-tasks-have-shortcuts-that-bypass-the-science-three-hand-over-the-answer">3. Four tasks have shortcuts that bypass the science — three hand over the answer</h3>
 <p>⚠️ <strong>These four are static code audits, not executed exploits.</strong> We traced the code paths; we did
 not submit any of them as an agent solution. The score figures below are <em>derived</em> — from the code
@@ -146,7 +166,8 @@ ignored in local mode · <code>packaging</code> is undeclared · the default <co
   never invoked; <code>runs/</code> is empty and no leaderboard carries a non-baseline row.</li>
 <li><strong>Empirically confirming the four shortcuts in §3</strong> by actually submitting them and reading the
   resulting score. Until then they remain static findings.</li>
-<li>Multi-seed re-runs (<code>[42,123,456]</code>) to build self-consistent anchors — we only ran seed 42.</li>
+<li>Re-running the remaining baselines across each task's <strong>full official seed set</strong> (nas 0–4,
+  symbolic-regression 42/123/456) so the <code>mean</code> anchors can be checked, not just the seed-42 rows.</li>
 <li><code>cv-classification-loss</code> at full 200 epochs (blocked on the cuDNN issue above).</li>
 </ul>
 <h2 id="a-note-on-the-audit">A note on the audit</h2>

@@ -156,7 +156,9 @@
 <ul>
 <li><strong>规模</strong>：3 baseline（random_search / rea / bananas）× 3 setting（CIFAR-10 / CIFAR-100 / ImageNet16-120）</li>
 <li><strong>墙钟</strong>：4.1 / 4.2 / 15.9 s，全任务 <strong>24 s</strong>。<strong>不用 GPU</strong>（<code>compute: 0.01</code>、<code>use_cuda: false</code>，纯 numpy 查 NB201 表）</li>
-<li><strong>复现度</strong>：<strong>0/9 逐位一致</strong>，但差异方向随机、量级 ≤0.9pp</li>
+<li><strong>复现度</strong>：按 <code>(model, seed)</code> 对齐后 <strong>20/21 逐位一致</strong> ✅（唯一一处是 <code>mean</code> 行第 5 位小数的
+  "先四舍五入再求均值 vs 先求均值再四舍五入"差异）。官方这个任务用 <strong>seed 0–4 + 一行 <code>mean</code></strong>，
+  锚点取 <code>mean</code>。某次 subagent 用官方 5 个 seed 重跑 <code>rea</code>，五个 seed 与 <code>mean</code> <strong>全部逐位一致</strong>。</li>
 </ul>
 <table>
 <thead>
@@ -198,7 +200,8 @@
 <li><strong>规模</strong>：3 baseline（standard_gp / parsimony_gp / lexicase_gp）× 3 benchmark
   （nguyen7 / nguyen10 / <strong>koza3=hidden</strong>），指标 = <code>test_r2</code></li>
 <li><strong>墙钟</strong>：20.2 / 13.4 / <strong>264.3</strong> s，全任务 <strong>298 s</strong>。CPU only。</li>
-<li><strong>复现度</strong>：<strong>完全不可比</strong>，而且差异是数量级的</li>
+<li><strong>复现度</strong>：<strong>9/9 逐位一致</strong> ✅（三个 baseline 在 seed 42 上全部命中）。官方这个任务有
+  <strong>seed 42/123/456 + <code>mean</code></strong> 四行/baseline，锚点取 <code>mean</code>。</li>
 </ul>
 <table>
 <thead>
@@ -253,66 +256,68 @@ python<span class="w"> </span>custom_loss.py<span class="w"> </span>--arch<span 
   代价 <strong>162 s/epoch</strong> → 200 epoch ≈ <strong>9.0 h/setting</strong>，全量 3×3 ≈ <strong>81 h</strong>。本机不划算。
 - <strong>与官方对比</strong>：<strong>无法对比</strong> —— 官方只报 200-epoch 的最好准确率，没有逐 epoch 中间值。
 - <strong>日志</strong>：<code>logs/m0_cvloss4.log</code>（segfault 现场）、<code>logs/m0_cvloss_1epoch.log</code>（成功）、<code>logs/m0_gpu.log.gz</code>（build）</p>
-<h2 id="6">6. 汇总：复现度分层，以及一个必须接受的结论</h2>
+<h2 id="6-seed">6. 汇总：同 seed 对齐后基本全中，以及我一个错误结论的更正</h2>
 <table>
 <thead>
 <tr>
 <th>任务</th>
-<th>逐位一致</th>
-<th>墙钟</th>
-<th>结论</th>
+<th>官方 seed</th>
+<th>我们逐位一致</th>
+<th>说明</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>ml-clustering-algorithm</td>
+<td>42</td>
 <td><strong>9/9</strong> ✅</td>
-<td>20 s</td>
-<td>确定性，官方锚点可直接用</td>
-</tr>
-<tr>
-<td>llm-scaling-law-discovery</td>
-<td>kernel_ridge <strong>12/12</strong> ✅；其余 0–9/12</td>
-<td>66 s</td>
-<td>确定性 baseline 可用；拟合类有 &lt;1e-3 漂移；xgboost 到 1e-2</td>
-</tr>
-<tr>
-<td>optimization-nas</td>
-<td>0/9（差 ≤0.9pp）</td>
-<td>24 s</td>
-<td>随机搜索 + 官方是多 seed 均值 → 需自己多 seed</td>
+<td>确定性</td>
 </tr>
 <tr>
 <td>ml-symbolic-regression</td>
-<td>0/9（<strong>数量级差异</strong>）</td>
-<td>298 s</td>
-<td>官方锚点<strong>在我们环境里不可用</strong></td>
+<td>42/123/456 + mean</td>
+<td><strong>9/9</strong> ✅（seed 42）</td>
+<td>GP 也是确定性可复现</td>
+</tr>
+<tr>
+<td>optimization-nas</td>
+<td>0–4 + mean</td>
+<td><strong>20/21</strong> ✅</td>
+<td>唯一一处是 mean 行第 5 位小数聚合顺序差异</td>
+</tr>
+<tr>
+<td>llm-scaling-law-discovery</td>
+<td>42</td>
+<td>kernel_ridge <strong>12/12</strong> ✅；human_exact 10/12；sldagent_style 8/12；<strong>xgboost 0/12</strong></td>
+<td>除 xgboost 外都是 1e-5 级</td>
 </tr>
 <tr>
 <td>cv-classification-loss</td>
+<td>42</td>
 <td>未跑全量</td>
-<td>162 s/epoch</td>
-<td>通路通、成本不划算</td>
+<td></td>
 </tr>
 </tbody>
 </table>
 <blockquote>
-<p>⚠️ <strong>更正我之前的说法</strong>：我在汇报里概括成"逐位精确复现官方数值"，那只对
-<code>ml-clustering-algorithm</code> 全部指标和 <code>llm-scaling-law-discovery</code> 的 <code>kernel_ridge</code> 成立。
-<strong>随机/演化类 baseline（nas、symbolic-regression）完全不可比。</strong></p>
+<p>⚠️ <strong>更正</strong>：我先前写"随机/演化类完全不可比、symbolic-regression 有数量级差异"，
+<strong>那是我自己两个对比 bug 造成的假象</strong>：
+(1) 这两个任务的锚点取自<strong>特定 seed 集上的 <code>mean</code> 行</strong>（nas 是 0–4，symreg 是 42/123/456），
+而我拿单个 seed 42 的行去对 <code>mean</code>；
+(2) 我用 <code>%.6f</code> 打印，而 CSV 存的位数更少，于是 <code>45.46666…</code> vs <code>45.4667</code> 被判为不等。
+按 <code>(model, seed)</code> 对齐 + 按官方存储精度比较之后，它们是复现的。</p>
 </blockquote>
-<p><strong>对项目的直接后果</strong>：MLS-Bench 的 0/50 锚点是从 <code>leaderboard.csv</code> 的 worst/best baseline 算的，
-所以<strong>只要 baseline 不可复现，锚点就不可继承</strong>。我们必须：</p>
-<ol>
-<li>对随机类任务<strong>自己跑多 seed</strong>（官方用 seeds <code>[42,123,456]</code>，<code>configs/local.yaml</code> 里就有）重建锚点；</li>
-<li>在自己的 benchmark 设计里，<strong>把"锚点由哪个环境、哪些 seed 产生"记进 task 元数据</strong> ——
-   MLS-Bench 没记，这就是它今天不可复现的根因；</li>
-<li>优先用<strong>确定性 baseline</strong> 做机制验证（M1 选 <code>ml-clustering-algorithm</code> 是对的：9/9 逐位一致，
-   6.6 s/次，是唯一可以当回归基线的任务）。</li>
-</ol>
+<p><strong>真正的可用性问题</strong>（这一条仍然成立，而且是我踩出来的）：<code>leaderboard.csv</code> 把<strong>每个 seed 的行</strong>和
+<strong>聚合的 <code>mean</code> 行</strong>混在同一张表里，没有任何 schema 提示，也不记录产生这些行的环境/库版本。
+所以一个直觉的 diff 会给出<strong>自信而错误的"不可复现"结论</strong> —— 我就是这么错的。
+把 seed 集合与库版本记在锚点旁边就能避免。</p>
+<p><strong>对项目的后果（修正版）</strong>：锚点<strong>是可以继承的</strong>，前提是<strong>用与锚点相同的 seed 集去跑</strong>。
+我们自己的设计要做的是把这件事变成机器可读：task 元数据里写明
+<code>anchor_seeds</code> 与 <code>anchor_env</code>，而不是让使用者自己猜。</p>
 <h2 id="7">7. 尚未做的</h2>
 <ul>
-<li>[ ] 多 seed 重跑（seeds 123 / 456）建自洽锚点 —— 上面第 1 条</li>
+<li>[ ] 把其余 baseline 按各任务<strong>完整官方 seed 集</strong>补跑（nas 0–4、symreg 42/123/456），
+      以便校验 <code>mean</code> 锚点本身，而不只是 seed 42 的行</li>
 <li>[ ] <code>cv-classification-loss</code> 全量（需先解决 B200 cuDNN，或换有容器运行时的机器用官方镜像）</li>
 <li>[ ] 跑 <strong>agent</strong>（M0 只跑 baseline；agent 需要接 LLM provider，接法见 runbook）</li>
 </ul></main></div></body></html>

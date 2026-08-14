@@ -35,21 +35,35 @@ images, which is presumably why the HF dataset ships 576 GB of `.sif`.
 **Parity-preserving fix**: append `--extra-index-url https://pypi.org/simple`. torch stays at
 2.5.1, so numbers remain comparable. See `patches/mlsbench-local-mode.cli.patch`.
 
-### 2. Reproducibility of the shipped baselines is stratified — and the 0/50 anchors inherit that
+### 2. The shipped baselines DO reproduce — but only if you compare like with like
 
-MLS-Bench normalises scores against *worst baseline → 0, best baseline → 50* computed live from
-`leaderboard.csv`. So **if a baseline does not reproduce, neither does the anchor.**
+MLS-Bench normalises scores against *worst baseline → 0, best baseline → 50*, recomputed live from
+`leaderboard.csv`. So the anchors are only as inheritable as the baseline rows behind them. We
+re-ran the baselines and compared **matching on `(model, seed)`** and at the precision the shipped
+CSV actually stores:
 
-| Task | metrics bit-identical to shipped | wall clock |
-|---|---|---|
-| `ml-clustering-algorithm` | **9/9** ✅ | 20 s |
-| `llm-scaling-law-discovery` | `kernel_ridge` **12/12** ✅; `human_exact` 9/12; `xgboost` **0/12** (Δ~1e-2) | 66 s |
-| `optimization-nas` | 0/9 (Δ ≤ 0.9 pp — random search, shipped anchors are multi-seed means) | 24 s |
-| `ml-symbolic-regression` | 0/9, **order-of-magnitude** (`standard_gp` on nguyen7: shipped 0.33 → ours **1.00**) | 298 s |
-| `cv-classification-loss` | not run in full (see #4) | 162 s/epoch |
+| Task | official seeds | ours, bit-identical | note |
+|---|---|---|---|
+| `ml-clustering-algorithm` | 42 | **9/9** ✅ | deterministic |
+| `ml-symbolic-regression` | 42, 123, 456 (+`mean`) | **9/9** ✅ (seed 42) | GP, still exact |
+| `optimization-nas` | 0–4 (+`mean`) | **20/21** ✅ | the one miss is a 5th-decimal mean-of-rounded artifact |
+| `llm-scaling-law-discovery` | 42 | `kernel_ridge` **12/12** ✅ · `human_exact` 10/12 · `sldagent_style` 8/12 · **`xgboost` 0/12** | misses are 1e-5 except xgboost (4e-4 … 1e-2) |
+| `cv-classification-loss` | 42 | not run in full (see #4) | |
 
-Deterministic algorithms reproduce exactly; stochastic/evolutionary ones do not. Full per-task
-records: [`reports/m0-experiments.md`](reports/m0-experiments.md).
+**The only genuine deviation is `xgboost`** (library version), plus two curve-fitting baselines
+differing in the 5th–6th decimal. Everything else is bit-exact.
+
+> ⚠️ **We got this wrong first time round and want to be explicit about it.** An earlier revision of
+> this README claimed nas and symbolic-regression were "0/9, order-of-magnitude" irreproducible.
+> Both were artefacts of our own comparison: (a) their anchors are built from **`mean` rows over a
+> specific seed set** (0–4 and 42/123/456), and we were diffing a single seed-42 run against that
+> mean; (b) we formatted with `%.6f` while the CSV stores fewer digits, so `45.46666…` vs `45.4667`
+> read as a mismatch. Matching on `(model, seed)` and respecting stored precision, they reproduce.
+
+**The real usability finding**: `leaderboard.csv` interleaves per-seed rows and an aggregate `mean`
+row in the same table with no schema hint, and records nothing about the environment that produced
+them. A naive diff therefore yields a confident false "not reproducible" — as ours did. Recording
+the seed set and the library versions alongside the anchors would have prevented it.
 
 ### 3. Four tasks have shortcuts that bypass the science — three hand over the answer
 
@@ -120,7 +134,8 @@ Single NVIDIA B200 183 GB (sm_100), driver 580.126.09, CUDA 13.0 · no docker/po
   never invoked; `runs/` is empty and no leaderboard carries a non-baseline row.
 - **Empirically confirming the four shortcuts in §3** by actually submitting them and reading the
   resulting score. Until then they remain static findings.
-- Multi-seed re-runs (`[42,123,456]`) to build self-consistent anchors — we only ran seed 42.
+- Re-running the remaining baselines across each task's **full official seed set** (nas 0–4,
+  symbolic-regression 42/123/456) so the `mean` anchors can be checked, not just the seed-42 rows.
 - `cv-classification-loss` at full 200 epochs (blocked on the cuDNN issue above).
 
 ## A note on the audit

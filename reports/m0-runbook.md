@@ -245,8 +245,9 @@ README:191 写 `mlsbench score task <task>` → argparse 直接报
 
 > 📄 **逐任务的完整实验记录见 `m0-experiments.md`** —— 那里有 5 个任务各自的命令、规模、
 > 全部实测数值 vs 官方、墙钟、日志位置。**复现度按任务分层，不要一概而论**：
-> clustering 全部逐位一致、scaling-law 只有 `kernel_ridge` 逐位一致、
-> **nas 与 symbolic-regression 完全不可比**（随机/演化类 + 官方是多 seed 均值）。
+> 按 `(model, seed)` 对齐后：clustering 9/9、symbolic-regression 9/9、nas 20/21 全部逐位一致，
+> scaling-law 只有 `xgboost` 有真实偏差。**注意官方 nas 用 seed 0–4、symreg 用 42/123/456，
+> 且锚点取的是 `mean` 行** —— 拿单 seed 去对 `mean` 会得出错误的"不可复现"结论（我犯过）。
 
 `ml-clustering-algorithm` / kmeans / seed 42，我们的运行 vs 官方 `leaderboard.csv`：
 
