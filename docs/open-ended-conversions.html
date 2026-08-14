@@ -2,7 +2,9 @@
 <blockquote>
 <p>2026-08-13。依据：M0 实跑（<code>docs/m0-runbook.md</code>）+ 对 6 个候选任务的代码级深读。
 上层设计原则见 <code>docs/benchmark-design.md</code>，ADR 见 <code>docs/decisions/0001-*</code>。
-<strong>所有"捷径"都经过代码核对，不是猜测。</strong></p>
+<strong>关于"捷径"的证据等级（重要）</strong>：下面这些是<strong>静态代码审计</strong>，我们<strong>没有真的把它们当解提交跑一遍</strong>。
+分数数字（1.0000 / 0.5561 等）是从代码路径 + 复刻的打分数学<strong>推算</strong>出来的估计值，不是实测。
+要变成结论必须各跑一次 <code>mlsbench agent</code> 验证。</p>
 </blockquote>
 <h2 id="0">0. 一个必须先讲的结论：这些任务现在是<strong>可作弊</strong>的，不只是"太受限"</h2>
 <p>我们 的直觉是"编辑面太窄 + agent 做的其实是 engineering optimization"。深读之后发现问题<strong>更严重一层</strong>：

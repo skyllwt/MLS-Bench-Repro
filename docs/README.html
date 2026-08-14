@@ -6,9 +6,13 @@ more open-ended successor.</p>
 <p>Upstream: <a href="https://github.com/Imbernoulli/MLS-Bench">MLS-Bench</a> (<a href="https://arxiv.org/abs/2605.08678">arXiv:2605.08678</a>) ·
 <a href="https://github.com/InternScience/ResearchClawBench">ResearchClawBench</a> (<a href="https://arxiv.org/pdf/2606.07591">arXiv:2606.07591</a>)</p>
 <blockquote>
-<p>Everything here was produced by actually running the code — every claim carries a command, a
-number, or a <code>file:line</code>. Infrastructure identifiers (host names, cluster paths, internal URLs)
-have been genericised to <code>&lt;POD&gt;</code> / <code>$PERSIST</code> / <code>$SCRATCH</code>.</p>
+<p><strong>Scope.</strong> This reproduces the <strong>human baselines</strong> shipped with each task — i.e. <code>mlsbench baseline</code>
+— and verifies the scoring pipeline end to end. It does <strong>not</strong> run <code>mlsbench agent</code>: no LLM ever
+attempted a task here, and no model score in this repo was produced by us (leaderboard figures
+quoted from the papers are labelled as such). Across all 140 shipped leaderboards there are
+<strong>0 non-baseline rows</strong> from our runs.</p>
+<p>Every measured claim carries a command, a number, or a <code>file:line</code>. Infrastructure identifiers
+(host names, cluster paths, internal URLs) have been genericised to <code>&lt;POD&gt;</code> / <code>$PERSIST</code> / <code>$SCRATCH</code>.</p>
 </blockquote>
 <hr />
 <h2 id="headline-findings">Headline findings</h2>
@@ -64,12 +68,16 @@ images, which is presumably why the HF dataset ships 576 GB of <code>.sif</code>
 <p>Deterministic algorithms reproduce exactly; stochastic/evolutionary ones do not. Full per-task
 records: <a href="m0-experiments.html"><code>reports/m0-experiments.md</code></a>.</p>
 <h3 id="3-four-tasks-have-shortcuts-that-bypass-the-science-three-hand-over-the-answer">3. Four tasks have shortcuts that bypass the science — three hand over the answer</h3>
+<p>⚠️ <strong>These four are static code audits, not executed exploits.</strong> We traced the code paths; we did
+not submit any of them as an agent solution. The score figures below are <em>derived</em> — from the code
+plus a re-implementation of the scoring maths — and should be read as estimates awaiting an actual
+run, not measurements.</p>
 <table>
 <thead>
 <tr>
 <th>Task</th>
 <th>Shortcut</th>
-<th>Cost</th>
+<th>Estimated cost (not executed)</th>
 </tr>
 </thead>
 <tbody>
@@ -134,9 +142,12 @@ ignored in local mode · <code>packaging</code> is undeclared · the default <co
 <strong>seed 42 only</strong> — multi-seed anchors are still to do.</p>
 <h2 id="status-not-done">Status / not done</h2>
 <ul>
-<li>Multi-seed re-runs (<code>[42,123,456]</code>) to build self-consistent anchors</li>
-<li><code>cv-classification-loss</code> at full 200 epochs (blocked on the cuDNN issue above)</li>
-<li>Running the <strong>agent</strong> — this work covers baselines only</li>
+<li><strong>Running the agent</strong> — the whole point of the benchmark is untested here. <code>mlsbench agent</code> was
+  never invoked; <code>runs/</code> is empty and no leaderboard carries a non-baseline row.</li>
+<li><strong>Empirically confirming the four shortcuts in §3</strong> by actually submitting them and reading the
+  resulting score. Until then they remain static findings.</li>
+<li>Multi-seed re-runs (<code>[42,123,456]</code>) to build self-consistent anchors — we only ran seed 42.</li>
+<li><code>cv-classification-loss</code> at full 200 epochs (blocked on the cuDNN issue above).</li>
 </ul>
 <h2 id="a-note-on-the-audit">A note on the audit</h2>
 <p>The shortcut findings in §3 concern a public benchmark's evaluation integrity. They are published

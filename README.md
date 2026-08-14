@@ -9,9 +9,14 @@ more open-ended successor.
 Upstream: [MLS-Bench](https://github.com/Imbernoulli/MLS-Bench) ([arXiv:2605.08678](https://arxiv.org/abs/2605.08678)) ·
 [ResearchClawBench](https://github.com/InternScience/ResearchClawBench) ([arXiv:2606.07591](https://arxiv.org/pdf/2606.07591))
 
-> Everything here was produced by actually running the code — every claim carries a command, a
-> number, or a `file:line`. Infrastructure identifiers (host names, cluster paths, internal URLs)
-> have been genericised to `<POD>` / `$PERSIST` / `$SCRATCH`.
+> **Scope.** This reproduces the **human baselines** shipped with each task — i.e. `mlsbench baseline`
+> — and verifies the scoring pipeline end to end. It does **not** run `mlsbench agent`: no LLM ever
+> attempted a task here, and no model score in this repo was produced by us (leaderboard figures
+> quoted from the papers are labelled as such). Across all 140 shipped leaderboards there are
+> **0 non-baseline rows** from our runs.
+>
+> Every measured claim carries a command, a number, or a `file:line`. Infrastructure identifiers
+> (host names, cluster paths, internal URLs) have been genericised to `<POD>` / `$PERSIST` / `$SCRATCH`.
 
 ---
 
@@ -48,7 +53,12 @@ records: [`reports/m0-experiments.md`](reports/m0-experiments.md).
 
 ### 3. Four tasks have shortcuts that bypass the science — three hand over the answer
 
-| Task | Shortcut | Cost |
+⚠️ **These four are static code audits, not executed exploits.** We traced the code paths; we did
+not submit any of them as an agent solution. The score figures below are *derived* — from the code
+plus a re-implementation of the scoring maths — and should be read as estimates awaiting an actual
+run, not measurements.
+
+| Task | Shortcut | Estimated cost (not executed) |
 |---|---|---|
 | `llm-scaling-law-discovery` | **Download the ground truth.** The editable block runs at module scope with no network isolation on any of the three runtimes, `datasets` is installed, and the held-out `dgp.py` docstring names the HF dataset id *and* revision | ~10 lines → score **1.0000** |
 | `ml-clustering-algorithm` | **Copy the unregistered baseline sitting in the task directory** (`edits/spectral.edit.py`, 34 lines, not listed in `config.json`'s `baselines`) | task score 0.3545 → **0.5561**, beating every official baseline |
@@ -106,9 +116,12 @@ Single NVIDIA B200 183 GB (sm_100), driver 580.126.09, CUDA 13.0 · no docker/po
 
 ## Status / not done
 
-- Multi-seed re-runs (`[42,123,456]`) to build self-consistent anchors
-- `cv-classification-loss` at full 200 epochs (blocked on the cuDNN issue above)
-- Running the **agent** — this work covers baselines only
+- **Running the agent** — the whole point of the benchmark is untested here. `mlsbench agent` was
+  never invoked; `runs/` is empty and no leaderboard carries a non-baseline row.
+- **Empirically confirming the four shortcuts in §3** by actually submitting them and reading the
+  resulting score. Until then they remain static findings.
+- Multi-seed re-runs (`[42,123,456]`) to build self-consistent anchors — we only ran seed 42.
+- `cv-classification-loss` at full 200 epochs (blocked on the cuDNN issue above).
 
 ## A note on the audit
 
